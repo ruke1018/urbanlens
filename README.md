@@ -35,7 +35,12 @@
 - **법정동↔행정동 불일치**: 파일럿 59개 법정동 중 **39개(66.1%)**가 복수 행정동에 분할되어 `EPSG:5179` 면적가중 교차표(`legal_to_admin_dong_map.csv`) 구축.
 
 ## 6. Spatial Problem
-*Pending — PHASE 4 (Spatial Analysis Design)에서 법정동 vs 행정동 vs 도보 Buffer vs H3 Grid 간 MAUP 실험 완료 후 기록 예정.*
+동일 표본(`BUILDING_EXACT` 635개 단지; Train 2024–2025 17,455건 → Test 2026 6,164건)에서 법정동·행정동·도보 Buffer(`EPSG:5179`)·H3 Res 8/9를 비교 실험했다. ([experiments/01_spatial_maup_report.md](experiments/01_spatial_maup_report.md), [docs/decisions/002_spatial_unit.md](docs/decisions/002_spatial_unit.md))
+
+- **Boundary Effect**: 정밀좌표 단지의 **58.1%(369/635)**가 법정동 경계 200m 이내에 위치(중위 166.5m).
+- **Spatial Autocorrelation (H3 입증)**: 물리 변수 단독(`M0`) 잔차 `Global Moran's I = 0.4359 (p=0.005)` → Hybrid 공간 피처(`M5`)에서 `0.2751`로 감소(Test MdAPE `20.47% → 14.13%`).
+- **MAUP 침수 리스크 왜곡**: 상위 20% 침수 고위험 단지 판정이 행정동 vs 300m Buffer 간 **45.5% 불일치(Jaccard `0.5455`)**.
+- **H3 Res 9 기각**: 겉보기 MdAPE(12.07%)는 최저였으나 **61.1% 셀이 단일 단지(중위 1.0개)**로 자기단지 과거 가격 암기(Self-Memorization) 함정을 확인해 기각하고, **역할 분리형 Hybrid(Buffer + H3 Res 8 + 행정동/교차표)**를 설계.
 
 ## 7. Analysis
 *Pending — PHASE 6 (EDA / Statistical Analysis) 완료 후 기록 예정.*

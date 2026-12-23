@@ -6,8 +6,8 @@
 | **1** | Problem Definition | — | **DONE (2026-12-23)** | `docs/problem_definition.md`, `AGENTS.md`, `TASKS.md`, `README.md`, GitHub Repo(`ruke1018/urbanlens`) |
 | **2** | Data Discovery | **GATE 2** | **DONE (Approved 2026-12-23)** | `docs/data_catalog.md`, `docs/decisions/001_data_sources.md` |
 | **3** | Data Quality | — | **DONE (2026-12-23)** | `src/ingestion/`, `src/quality/`, `tests/test_data_quality.py` (6/6 PASS), `docs/data_quality.md`, CSV/JSON/SQL exports |
-| **4** | Spatial Analysis Design | **GATE 3** | **NEXT** | `experiments/spatial_maup_*`, `docs/decisions/002_spatial_unit.md` |
-| **5** | Data Engineering / Data Mart | — | PENDING | `sql/`, `src/ingestion/`, PostGIS Medallion Mart, `docs/decisions/002_database.md` |
+| **4** | Spatial Analysis Design | **GATE 3** | **DONE (Awaiting GATE 3 Approval)** | `src/spatial/maup_experiment.py`, `experiments/01_spatial_maup_report.md`, `docs/decisions/002_spatial_unit.md`, `tests/test_spatial_maup.py` (3/3 PASS) |
+| **5** | Data Engineering / Data Mart | — | **NEXT (After GATE 3)** | `sql/`, PostGIS/DuckDB Medallion Mart, `docs/decisions/003_database.md` |
 | **6** | EDA / Statistical Analysis | — | PENDING | `experiments/eda_*`, 공간 자기상관(`Moran's I`), Hedonic 통계 분석 |
 | **7** | Feature Engineering | **GATE 4** | PENDING | `src/features/`, `docs/decisions/003_feature_strategy.md` |
 | **8** | Model Selection / Modeling | **GATE 5** | PENDING | `src/models/`, Baseline vs Statistical vs ML + Uncertainty/Risk Tier, `docs/decisions/004_model_selection.md` |

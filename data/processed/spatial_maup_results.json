@@ -1,0 +1,171 @@
+{
+  "generated_at": "2026-12-23",
+  "sample_definition": "BUILDING_EXACT complexes across 4 pilot districts; Temporal Holdout Train=2024-2025, Test=2026",
+  "n_exact_complexes": 635,
+  "train_n": 17455,
+  "test_n": 6164,
+  "unit_geometry_diagnostics": {
+    "legal_dong": {
+      "n_units": 59,
+      "area_km2_mean": 1.8923,
+      "area_km2_cv": 1.5138,
+      "complexes_per_unit_median": 6.5,
+      "pct_units_single_complex": 0.125
+    },
+    "admin_dong": {
+      "n_units": 74,
+      "area_km2_mean": 1.5154,
+      "area_km2_cv": 1.2647,
+      "complexes_per_unit_median": 6.0,
+      "pct_units_single_complex": 0.0857
+    },
+    "h3_res8": {
+      "n_units": 143,
+      "area_km2_mean": 0.5065,
+      "area_km2_cv": 0.002,
+      "complexes_per_unit_median": 3.0,
+      "pct_units_single_complex": 0.2587
+    },
+    "h3_res9": {
+      "n_units": 344,
+      "area_km2_mean": 0.0724,
+      "area_km2_cv": 0.002,
+      "complexes_per_unit_median": 1.0,
+      "pct_units_single_complex": 0.6105
+    },
+    "boundary_effect": {
+      "total_exact_complexes": 635,
+      "within_200m_legal_boundary_cnt": 369,
+      "within_200m_legal_boundary_pct": 0.5811,
+      "median_dist_to_legal_boundary_m": 166.5
+    }
+  },
+  "regression_comparison": [
+    {
+      "model_spec": "M0_Physical_Only",
+      "n_features": 8,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.4635,
+      "test_mdape_pct": 20.47,
+      "test_rmse_manwon_m2": 533.1,
+      "resid_morans_i": 0.4359,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0
+    },
+    {
+      "model_spec": "M1_Legal_Dong",
+      "n_features": 16,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.6024,
+      "test_mdape_pct": 15.88,
+      "test_rmse_manwon_m2": 454.8,
+      "resid_morans_i": 0.3589,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0
+    },
+    {
+      "model_spec": "M2_Admin_Dong",
+      "n_features": 16,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.6476,
+      "test_mdape_pct": 15.22,
+      "test_rmse_manwon_m2": 439.6,
+      "resid_morans_i": 0.3611,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0
+    },
+    {
+      "model_spec": "M3_Buffer_Distance",
+      "n_features": 20,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.5462,
+      "test_mdape_pct": 18.0,
+      "test_rmse_manwon_m2": 506.7,
+      "resid_morans_i": 0.2839,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0
+    },
+    {
+      "model_spec": "M4a_H3_Res8",
+      "n_features": 15,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.7023,
+      "test_mdape_pct": 13.94,
+      "test_rmse_manwon_m2": 414.6,
+      "resid_morans_i": 0.2829,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0002
+    },
+    {
+      "model_spec": "M4b_H3_Res9",
+      "n_features": 15,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.8002,
+      "test_mdape_pct": 12.07,
+      "test_rmse_manwon_m2": 338.9,
+      "resid_morans_i": 0.1787,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0037
+    },
+    {
+      "model_spec": "M5_Hybrid_Buf_H3R8_Adm",
+      "n_features": 22,
+      "train_n": 17455,
+      "test_n": 6164,
+      "test_r2_log": 0.6986,
+      "test_mdape_pct": 14.13,
+      "test_rmse_manwon_m2": 416.3,
+      "resid_morans_i": 0.2751,
+      "resid_morans_p": 0.005,
+      "unseen_unit_rate_test": 0.0
+    }
+  ],
+  "maup_flood_risk_sensitivity": {
+    "legal_dong_vs_admin_dong": {
+      "spearman_rho": 0.849,
+      "high_risk_jaccard": 0.7303
+    },
+    "legal_dong_vs_buffer_300m": {
+      "spearman_rho": 0.7041,
+      "high_risk_jaccard": 0.6478
+    },
+    "legal_dong_vs_h3_res8": {
+      "spearman_rho": 0.7751,
+      "high_risk_jaccard": 0.6478
+    },
+    "legal_dong_vs_h3_res9": {
+      "spearman_rho": 0.5882,
+      "high_risk_jaccard": 0.5843
+    },
+    "admin_dong_vs_buffer_300m": {
+      "spearman_rho": 0.7317,
+      "high_risk_jaccard": 0.5455
+    },
+    "admin_dong_vs_h3_res8": {
+      "spearman_rho": 0.7955,
+      "high_risk_jaccard": 0.6776
+    },
+    "admin_dong_vs_h3_res9": {
+      "spearman_rho": 0.5848,
+      "high_risk_jaccard": 0.4971
+    },
+    "buffer_300m_vs_h3_res8": {
+      "spearman_rho": 0.7744,
+      "high_risk_jaccard": 0.6494
+    },
+    "buffer_300m_vs_h3_res9": {
+      "spearman_rho": 0.801,
+      "high_risk_jaccard": 0.6667
+    },
+    "h3_res8_vs_h3_res9": {
+      "spearman_rho": 0.6372,
+      "high_risk_jaccard": 0.6139
+    }
+  }
+}
