@@ -1,0 +1,95 @@
+{
+  "generated_at": "2026-12-23",
+  "pilot_districts": {
+    "11440": "마포구",
+    "11200": "성동구",
+    "11500": "강서구",
+    "11620": "관악구"
+  },
+  "sales_raw_all_types": 64544,
+  "sales_raw_target_types": 54791,
+  "sales_cancelled_removed": 3151,
+  "sales_duplicates_removed": 451,
+  "sales_clean_total": 51189,
+  "rent_raw_pilot_all_types": 332741,
+  "rent_jeonse_pnu_year_rows": 12834,
+  "complex_master_total": 9707,
+  "complex_building_exact": 635,
+  "complex_parcel_dong": 9072,
+  "apt_sales_building_exact_rate": 0.6947,
+  "villa_sales_building_exact_rate": 0.0211,
+  "land_price_pnu_match_rate": 0.9839,
+  "rent_complex_match_rate": 0.8471,
+  "sparse_complex_rate_apt": 0.522,
+  "sparse_complex_rate_villa": 0.9559,
+  "flood_polygons_pilot": 3803,
+  "legal_dongs_pilot": 59,
+  "legal_dongs_multi_admin": 39,
+  "subway_stations_unique": 655,
+  "by_district": [
+    {
+      "gu_code": "11200",
+      "gu_name": "성동구",
+      "housing_type": "아파트",
+      "tx_count": 8313,
+      "median_unit_price": 1930.39,
+      "exact_coord_rate": 0.7433
+    },
+    {
+      "gu_code": "11200",
+      "gu_name": "성동구",
+      "housing_type": "연립다세대",
+      "tx_count": 1604,
+      "median_unit_price": 1509.58,
+      "exact_coord_rate": 0.0087
+    },
+    {
+      "gu_code": "11440",
+      "gu_name": "마포구",
+      "housing_type": "아파트",
+      "tx_count": 8144,
+      "median_unit_price": 1812.69,
+      "exact_coord_rate": 0.6984
+    },
+    {
+      "gu_code": "11440",
+      "gu_name": "마포구",
+      "housing_type": "연립다세대",
+      "tx_count": 4103,
+      "median_unit_price": 1079.96,
+      "exact_coord_rate": 0.0558
+    },
+    {
+      "gu_code": "11500",
+      "gu_name": "강서구",
+      "housing_type": "아파트",
+      "tx_count": 11118,
+      "median_unit_price": 1250.545,
+      "exact_coord_rate": 0.6294
+    },
+    {
+      "gu_code": "11500",
+      "gu_name": "강서구",
+      "housing_type": "연립다세대",
+      "tx_count": 7500,
+      "median_unit_price": 571.4649999999999,
+      "exact_coord_rate": 0.0125
+    },
+    {
+      "gu_code": "11620",
+      "gu_name": "관악구",
+      "housing_type": "아파트",
+      "tx_count": 5882,
+      "median_unit_price": 1087.68,
+      "exact_coord_rate": 0.7445
+    },
+    {
+      "gu_code": "11620",
+      "gu_name": "관악구",
+      "housing_type": "연립다세대",
+      "tx_count": 4525,
+      "median_unit_price": 643.02,
+      "exact_coord_rate": 0.0084
+    }
+  ]
+}

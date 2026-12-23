@@ -1,0 +1,230 @@
+{
+  "summary": {
+    "generated_at": "2026-12-23",
+    "pilot_districts": {
+      "11440": "마포구",
+      "11200": "성동구",
+      "11500": "강서구",
+      "11620": "관악구"
+    },
+    "sales_raw_all_types": 64544,
+    "sales_raw_target_types": 54791,
+    "sales_cancelled_removed": 3151,
+    "sales_duplicates_removed": 451,
+    "sales_clean_total": 51189,
+    "rent_raw_pilot_all_types": 332741,
+    "rent_jeonse_pnu_year_rows": 12834,
+    "complex_master_total": 9707,
+    "complex_building_exact": 635,
+    "complex_parcel_dong": 9072,
+    "apt_sales_building_exact_rate": 0.6947,
+    "villa_sales_building_exact_rate": 0.0211,
+    "land_price_pnu_match_rate": 0.9839,
+    "rent_complex_match_rate": 0.8471,
+    "sparse_complex_rate_apt": 0.522,
+    "sparse_complex_rate_villa": 0.9559,
+    "flood_polygons_pilot": 3803,
+    "legal_dongs_pilot": 59,
+    "legal_dongs_multi_admin": 39,
+    "subway_stations_unique": 655,
+    "by_district": [
+      {
+        "gu_code": "11200",
+        "gu_name": "성동구",
+        "housing_type": "아파트",
+        "tx_count": 8313,
+        "median_unit_price": 1930.39,
+        "exact_coord_rate": 0.7433
+      },
+      {
+        "gu_code": "11200",
+        "gu_name": "성동구",
+        "housing_type": "연립다세대",
+        "tx_count": 1604,
+        "median_unit_price": 1509.58,
+        "exact_coord_rate": 0.0087
+      },
+      {
+        "gu_code": "11440",
+        "gu_name": "마포구",
+        "housing_type": "아파트",
+        "tx_count": 8144,
+        "median_unit_price": 1812.69,
+        "exact_coord_rate": 0.6984
+      },
+      {
+        "gu_code": "11440",
+        "gu_name": "마포구",
+        "housing_type": "연립다세대",
+        "tx_count": 4103,
+        "median_unit_price": 1079.96,
+        "exact_coord_rate": 0.0558
+      },
+      {
+        "gu_code": "11500",
+        "gu_name": "강서구",
+        "housing_type": "아파트",
+        "tx_count": 11118,
+        "median_unit_price": 1250.545,
+        "exact_coord_rate": 0.6294
+      },
+      {
+        "gu_code": "11500",
+        "gu_name": "강서구",
+        "housing_type": "연립다세대",
+        "tx_count": 7500,
+        "median_unit_price": 571.4649999999999,
+        "exact_coord_rate": 0.0125
+      },
+      {
+        "gu_code": "11620",
+        "gu_name": "관악구",
+        "housing_type": "아파트",
+        "tx_count": 5882,
+        "median_unit_price": 1087.68,
+        "exact_coord_rate": 0.7445
+      },
+      {
+        "gu_code": "11620",
+        "gu_name": "관악구",
+        "housing_type": "연립다세대",
+        "tx_count": 4525,
+        "median_unit_price": 643.02,
+        "exact_coord_rate": 0.0084
+      }
+    ]
+  },
+  "critical_unresolved": 0,
+  "checks": [
+    {
+      "check_id": "DQ01",
+      "issue": "Missing Values",
+      "detection_rule": "Null rate on build_year, floor, price, area, coordinates",
+      "severity": "MEDIUM",
+      "raw_count": 0,
+      "post_count": 0,
+      "treatment": "Dropped 0 invalid core rows; retained 0 build_year nulls with explicit missingness indicator.",
+      "validation": "PASS (0 nulls in deal_date, price_manwon, area_m2, pnu_19)"
+    },
+    {
+      "check_id": "DQ02",
+      "issue": "Duplicate Records",
+      "detection_rule": "Exact duplicate on (pnu_19, housing_type, deal_date, price, area, floor, building_name); multi-line subway stations",
+      "severity": "HIGH",
+      "raw_count": 451,
+      "post_count": 0,
+      "treatment": "Deduplicated 451 exact duplicate sales; collapsed 784 subway rows into 655 unique stations with line_count.",
+      "validation": "PASS (0 exact duplicates remaining)"
+    },
+    {
+      "check_id": "DQ03",
+      "issue": "Invalid Coordinates",
+      "detection_rule": "Null or out-of-Seoul-BBOX coordinates in OA-15818, OA-21232, OA-15560(EPSG:5181)",
+      "severity": "CRITICAL",
+      "raw_count": 4,
+      "post_count": 0,
+      "treatment": "Excluded 4 OA-15818 invalid coords; converted OA-15560 EPSG:5181->4326; rejected Nominatim quarter-fallback.",
+      "validation": "PASS (0 invalid coords in BUILDING_EXACT)"
+    },
+    {
+      "check_id": "DQ04",
+      "issue": "Address Mismatch",
+      "detection_rule": "Missing bonbeon or unnormalized jibun strings ('456 번지', float '.0' artifacts)",
+      "severity": "HIGH",
+      "raw_count": 0,
+      "post_count": 0,
+      "treatment": "Enforced dtype=str + regex strip '.0' + zero-padded PNU_19 + normalized building_name.",
+      "validation": "PASS (100% clean records have valid 19-char PNU_19)"
+    },
+    {
+      "check_id": "DQ05",
+      "issue": "Key Mismatch",
+      "detection_rule": "Join coverage across D1<->D3+OSM coords, D1<->D4 land price, D1<->D2 rent",
+      "severity": "HIGH",
+      "raw_count": 27570,
+      "post_count": 27570,
+      "treatment": "2-Tier Precision: Apt BUILDING_EXACT=69.5%, Villa BUILDING_EXACT=2.1%; PNU LandPrice match=98.4%, Rent match=84.7%.",
+      "validation": "PASS (explicit geo_precision_tier; zero silent fallback)"
+    },
+    {
+      "check_id": "DQ06",
+      "issue": "Temporal Mismatch",
+      "detection_rule": "Cross-source reference date gaps & deal_year < build_year - 3 anomalies",
+      "severity": "MEDIUM",
+      "raw_count": 0,
+      "post_count": 0,
+      "treatment": "Cataloged exact ref dates (D1:2024-2026.12, D2:2024-2025, D4:2025-2026, D7:2026.07); flagged pre-completion age anomalies.",
+      "validation": "PASS (temporal_age_anomaly explicitly flagged)"
+    },
+    {
+      "check_id": "DQ07",
+      "issue": "Spatial Mismatch",
+      "detection_rule": "Assigned BUILDING_EXACT point falls outside its declared gu_code polygon (ST_Within)",
+      "severity": "CRITICAL",
+      "raw_count": 2,
+      "post_count": 0,
+      "treatment": "Rejected 2 points outside declared district polygon; OSM points pre-verified via legal_dong ST_Within.",
+      "validation": "PASS (0 BUILDING_EXACT points outside declared district)"
+    },
+    {
+      "check_id": "DQ08",
+      "issue": "Outliers & Direct Deals",
+      "detection_rule": "Log unit-price robust |MAD Z| > 4.0 within housing_type + direct deal (직거래) share",
+      "severity": "MEDIUM",
+      "raw_count": 15,
+      "post_count": 15,
+      "treatment": "Retained but explicitly flagged 15 robust price outliers and 4337 direct deals (직거래) for modeling sensitivity.",
+      "validation": "PASS (is_price_outlier & is_direct_deal flags verified)"
+    },
+    {
+      "check_id": "DQ09",
+      "issue": "Unit & Encoding Inconsistency",
+      "detection_rule": "Mixed encodings (cp949 vs utf-8-sig), mixed CRS (4326/5181/5186), mixed price units (만원 vs 원/㎡)",
+      "severity": "HIGH",
+      "raw_count": 4,
+      "post_count": 0,
+      "treatment": "Standardized all processed CSVs to UTF-8-SIG, GeoJSONs to EPSG:4326, metric ops to EPSG:5179, explicit unit suffixes (_manwon, _won_m2, _m2).",
+      "validation": "PASS (standardized schema verified)"
+    },
+    {
+      "check_id": "DQ10",
+      "issue": "Administrative Boundary Changes / Legal-Admin Mismatch",
+      "detection_rule": "Legal dong (법정동) polygons overlapping >1 Admin dong (행정동 ver20261001)",
+      "severity": "HIGH",
+      "raw_count": 39,
+      "post_count": 0,
+      "treatment": "Detected 39/59 legal dongs splitting across multiple admin dongs; built area-weighted crosswalk (legal_to_admin_dong_map.csv) + exact point-in-admin-dong join for BUILDING_EXACT.",
+      "validation": "PASS (crosswalk weights sum to 1.0 per legal_dong)"
+    },
+    {
+      "check_id": "DQ11",
+      "issue": "Data Leakage (Temporal Feature Leakage)",
+      "detection_rule": "Verify Point-in-Time invariant: land_price_ref_year <= deal_year for every sale",
+      "severity": "CRITICAL",
+      "raw_count": 14659,
+      "post_count": 0,
+      "treatment": "Added 2024 OA-1180 ZIP and enforced strict Point-in-Time join (2024->2024, 2025->2025, 2026->2026; pre-2024=NULL) eliminating all 14,659 lag-leakage rows.",
+      "validation": "PASS (0 future-feature leakage rows remaining)"
+    },
+    {
+      "check_id": "DQ12",
+      "issue": "Target Leakage",
+      "detection_rule": "Cancelled contracts (취소일 non-null) and post-deal columns present in raw D1",
+      "severity": "CRITICAL",
+      "raw_count": 3151,
+      "post_count": 0,
+      "treatment": "Removed 3151 cancelled contracts (5.8%) and dropped 취소일/접수연도 from clean sales schema.",
+      "validation": "PASS (0 cancelled contracts in sales_clean_pilot.csv)"
+    },
+    {
+      "check_id": "DQ13",
+      "issue": "Sparse Transactions",
+      "detection_rule": "Complexes/PNUs with < 3 valid sales in trailing 12 months (tx_count_12m < 3)",
+      "severity": "HIGH",
+      "raw_count": 8716,
+      "post_count": 8716,
+      "treatment": "Flagged 8716/9707 sparse complexes (Apt=52.2% vs Villa=95.6%) as core input to Valuation Confidence / Risk Tier (supports H1!).",
+      "validation": "PASS (is_sparse_12m verified; stark Apt vs Villa sparsity gap confirmed)"
+    }
+  ]
+}

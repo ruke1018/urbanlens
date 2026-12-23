@@ -22,13 +22,14 @@ build/
 # Notebooks
 .ipynb_checkpoints/
 
-# Data files (large/raw/local artifacts — reproduce via ingestion scripts)
+# Raw large downloads (kept locally on PC; reproduce via src/ingestion/download_zero_key.py)
 data/raw/*
 !data/raw/.gitkeep
 data/interim/*
 !data/interim/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
+
+# Keep cleaned pilot CSV / JSON / SQL exports in data/processed/ and sql/ tracked in Git!
+# Ignore only oversized binary GIS/parquet files if > GitHub limits
 *.parquet
 *.gpkg
 *.shp

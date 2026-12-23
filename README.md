@@ -1,7 +1,7 @@
 # UrbanLens
 
 > **다중 공간·주거 데이터 통합 기반 주거 가치 설명 및 시세 불확실성·리스크 진단 Data Product**  
-> *Status: **PHASE 1 (Problem Definition) 완료** — 현재 PHASE 2(Data Discovery) 진행 예정. 아래 본문은 검증 완료된 사실만 기록하며, 미실행 단계의 수치나 성과는 추정하여 기입하지 않습니다.*
+> *Status: **PHASE 3 (Data Quality) 완료** (`pytest` 6/6 PASS, `critical_unresolved = 0`) — 현재 PHASE 4(Spatial Analysis Design & MAUP 실험) 진행 예정. 아래 본문은 실제 실행·검증 완료된 수치만 기록합니다.*
 
 ---
 
@@ -9,7 +9,7 @@
 대한민국 주거 시장—특히 아파트와 혼재된 **연립·다세대(빌라) 및 소규모 단지**—은 거래가 희소하고 건축물·실거래·인구·공간 리스크 데이터가 서로 다른 기관과 공간 단위로 파편화되어 있다. 기존 시세 서비스는 단일 점추정 가격(또는 최근 거래 1건)만 제시할 뿐, **① 가격 차이의 물리·공간적 원인 분해**, **② 거래 희소성·가격 괴리·공간 취약성 기반의 시세 불확실성/리스크 등급**, **③ 공간 집계 단위 변경(MAUP)에 따른 결과 민감도**를 설명하지 못한다.
 
 ## 2. Why This Problem Matters
-- **시장 현실**: 거래가 활발한 대단지 아파트와 연 1~2건 거래되는 연립·다세대의 추정 시세는 오차 구조와 신뢰도가 근본적으로 다르다.
+- **시장 현실**: 실제 4개 파일럿 자치구(`마포·성동·강서·관악`) 9,707개 주거 단지 실측 결과, 최근 12개월 거래가 3건 미만인 **희소 단지 비율이 아파트 52.2% vs 연립·다세대 95.6%**로 극명한 정보 비대칭이 확인되었다.
 - **의사결정 관점**: 실수요자·임차인·담보 심사 실무자에게 필요한 것은 블랙박스 숫자 하나가 아니라, **"이 가격이 주변·유사 단지 대비 왜 이 수준이며, 이 추정치를 얼마나 신뢰할 수 있는가(정밀 확인이 필요한 고위험군인가)?"**에 대한 검증된 근거다.
 
 ## 3. User / Decision
@@ -20,12 +20,19 @@
 상세 문제 정의·가설·성공 기준: [docs/problem_definition.md](docs/problem_definition.md)
 
 ## 4. Data
-*Pending — PHASE 2 (Data Discovery)에서 실제 공공 Open API 및 공간 데이터 스키마·결측률·커버리지를 실측한 뒤 `docs/data_catalog.md`와 함께 업데이트 예정.*
+100% **API 키 불필요(Zero-Key)** 공식 공공·오픈 데이터 10종(D1–D10)을 `src/ingestion/download_zero_key.py`로 수집·정제해 PC 및 본 저장소에 CSV·JSON/GeoJSON·SQL 포맷으로 동기화했다. ([docs/data_catalog.md](docs/data_catalog.md))
 
-- 확정된 데이터 원칙: 100% 무료 공공데이터(국토교통부 실거래가·건축물대장·공시가격, 서울시 생활인구·상권·지하철·침수흔적도, 법정동·행정동 경계) 기반 독립 `PostgreSQL + PostGIS` Data Mart 구축 (+ 선택적 BigValue 무료 MCP 소량 교차검증).
+- **파일럿 범위**: 서울시 이질적 4개 자치구 (`마포구·성동구·강서구·관악구`), 아파트 + 연립·다세대
+- **정제 매매 실거래 (`data/processed/sales_clean_pilot.csv`)**: **51,189건** (2024 ~ 2026-12-21; 취소계약 3,151건·중복 451건 제거)
+- **전월세 (`OA-21276`) & 개별공시지가 (`OA-1180`)**: 전월세 원천 332,741건(전세 요약 12,834행, 단지 매칭률 **84.7%**), 공시지가 2024–2026 464,977건(엄격한 Point-in-Time `ref_year <= deal_year` 매칭률 **98.4%**)
+- **공간 레이어**: 공동주택 마스터(`OA-15818`), 지하철 655개 고유역(`OA-21232`), 상권 영역/매출/행정동 점포(`OA-15560/15572/22172`), 행정동 생활인구 55,056행(`OA-14991`, 2026-07), 침수흔적도 3,803개 폴리곤(`OA-15636`, 2022–2025), 법정동 59개 & 행정동 74개 경계(`ver20261001`), OSM 주거/생활 POI 12,745건
 
 ## 5. Data Challenges
-*Pending — PHASE 3 (Data Quality) 완료 후 실측 DQ 이슈 및 처리 결과 기록 예정.*
+13대 Data Quality 자동 검사(`src/quality/dq_checks.py`, `tests/test_data_quality.py` 6/6 PASS)에서 다음 실전 문제를 탐지·해결했다. ([docs/data_quality.md](docs/data_quality.md), [learning/python/01_zero_key_ingestion_and_dq.md](learning/python/01_zero_key_ingestion_and_dq.md))
+
+- **Zero-Key 좌표 정밀도 분리 (`2-Tier Spatial Precision`)**: `Nominatim`의 한국 지번 동 중심점 폴백을 사전 적발·배제하고, `OA-15818` 공식 좌표 + OSM 법정동 `ST_Within` 검증 좌표로 아파트 **69.5%**(`BUILDING_EXACT`) 정밀 좌표를 확보했으며, 미확보 비아파트는 가짜 좌표 없이 `PARCEL_DONG`으로 명시 분리.
+- **Silent Data Corruption 차단**: 생활인구 CSV 후행 콤마 컬럼 밀림(45행 → **55,056행** 복원), `cp949`/`utf-8-sig` 혼재, 자치구 경계 이탈 좌표 2건 기각, 2024년 매매의 미래 공시지가 참조 누수 14,659건 → **0건** 해소.
+- **법정동↔행정동 불일치**: 파일럿 59개 법정동 중 **39개(66.1%)**가 복수 행정동에 분할되어 `EPSG:5179` 면적가중 교차표(`legal_to_admin_dong_map.csv`) 구축.
 
 ## 6. Spatial Problem
 *Pending — PHASE 4 (Spatial Analysis Design)에서 법정동 vs 행정동 vs 도보 Buffer vs H3 Grid 간 MAUP 실험 완료 후 기록 예정.*
