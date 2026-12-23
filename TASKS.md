@@ -4,8 +4,8 @@
 | :---: | :--- | :---: | :---: | :--- |
 | **0** | Project Discovery | **GATE 1** | **DONE (Approved 2026-12-23)** | `docs/00_project_discovery.md`, `docs/decisions/000_project_selection.md` |
 | **1** | Problem Definition | — | **DONE (2026-12-23)** | `docs/problem_definition.md`, `AGENTS.md`, `TASKS.md`, `README.md`, GitHub Repo(`ruke1018/urbanlens`) |
-| **2** | Data Discovery | **GATE 2** | **NEXT** | `docs/data_catalog.md`, 공공 API/공간 데이터 실스키마·커버리지 실측 |
-| **3** | Data Quality | — | PENDING | `docs/data_quality.md`, `src/quality/`, 자동화 DQ 테스트 |
+| **2** | Data Discovery | **GATE 2** | **DONE (Awaiting GATE 2 Approval)** | `docs/data_catalog.md` (10종 Zero-Key 실측, 4개 파일럿 구 추천, 2-Tier 좌표 설계) |
+| **3** | Data Quality | — | **NEXT (After GATE 2)** | `docs/data_quality.md`, `src/ingestion/`, `src/quality/`, 자동화 DQ 테스트 |
 | **4** | Spatial Analysis Design | **GATE 3** | PENDING | `experiments/spatial_maup_*`, `docs/decisions/001_spatial_unit.md` |
 | **5** | Data Engineering / Data Mart | — | PENDING | `sql/`, `src/ingestion/`, PostGIS Medallion Mart, `docs/decisions/002_database.md` |
 | **6** | EDA / Statistical Analysis | — | PENDING | `experiments/eda_*`, 공간 자기상관(`Moran's I`), Hedonic 통계 분석 |
