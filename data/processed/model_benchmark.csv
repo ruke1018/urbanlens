@@ -1,0 +1,6 @@
+﻿model,r2_log,mdape_pct,mape_pct,rmse_manwon_m2,mae_manwon_m2,apt_mdape_pct,villa_mdape_pct,resid_morans_i,resid_morans_p
+L0_Naive_Baseline,0.5698,26.1,29.63,557.9,385.0,24.58,28.9,0.253,0.005
+L1_Hedonic_Ridge,0.7523,16.8,22.33,437.2,280.0,15.02,20.93,0.2226,0.005
+L2a_LightGBM,0.8111,12.9,18.99,319.5,212.1,11.01,17.68,0.1318,0.005
+L2b_XGBoost,0.8111,12.63,18.81,322.3,210.4,10.69,17.63,0.1312,0.005
+L3_LGBM_Median_CQR,0.8092,12.63,18.97,336.1,214.5,10.68,17.66,0.1481,0.005

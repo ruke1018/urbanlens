@@ -1,0 +1,150 @@
+"""PHASE 10 — FastAPI Backend Application for UrbanLens Data Product & Grounded Agent."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from agent.grounded_agent import ask_grounded_agent
+from agent.tools import TOOL_DEFINITIONS
+from api.service import service
+
+APP_DIR = Path(__file__).resolve().parents[1] / "app"
+
+app = FastAPI(
+    title="UrbanLens Spatial Valuation & Risk API",
+    version="1.0.0",
+    description=(
+        "End-to-End Seoul Spatial & Residential Data Product API (Mapo, Seongdong, Gangseo, Gwanak). "
+        "Backed strictly by DuckDB Medallion Data Mart, HC3 Hedonic OLS, Conformalized LightGBM, and 7 Grounded Agent Tools."
+    ),
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class AgentAskRequest(BaseModel):
+    question: str
+    context_complex_key: str | None = None
+
+
+@app.get("/health")
+def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "urbanlens-api",
+        "complexes_loaded": len(service.val_df),
+        "tools_registered": len(TOOL_DEFINITIONS),
+    }
+
+
+@app.get("/api/v1/search")
+def api_search(
+    q: str = Query(default="", description="Complex name, dong, or district keyword"),
+    gu_code: str | None = Query(default=None),
+    housing_type: str | None = Query(default=None),
+    risk_tier: str | None = Query(default=None),
+    geo_precision_tier: str | None = Query(default=None),
+    limit: int = Query(default=30, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = service.search_complexes(
+        q=q,
+        gu_code=gu_code,
+        housing_type=housing_type,
+        risk_tier=risk_tier,
+        geo_precision_tier=geo_precision_tier,
+        limit=limit,
+    )
+    return {"count": len(rows), "items": rows}
+
+
+@app.get("/api/v1/regions")
+def api_regions(gu_code: str | None = None) -> dict[str, Any]:
+    return service.get_regions(gu_code=gu_code)
+
+
+@app.get("/api/v1/complexes/{complex_key}")
+def api_complex_detail(complex_key: str) -> dict[str, Any]:
+    prof = service.get_complex_profile(complex_key)
+    if prof is None:
+        raise HTTPException(status_code=404, detail=f"Complex not found: {complex_key}")
+    return prof
+
+
+@app.get("/api/v1/complexes/{complex_key}/transactions")
+def api_complex_transactions(complex_key: str, limit: int = Query(default=100, ge=1, le=300)) -> dict[str, Any]:
+    return service.get_complex_transactions(complex_key, limit=limit)
+
+
+@app.get("/api/v1/complexes/{complex_key}/similar")
+def api_complex_similar(
+    complex_key: str,
+    top_k: int = Query(default=5, ge=1, le=20),
+    same_district: bool = False,
+) -> dict[str, Any]:
+    sims = service.get_similar_complexes(complex_key, top_k=top_k, same_district=same_district)
+    return {"complex_key": complex_key, "count": len(sims), "items": sims}
+
+
+@app.get("/api/v1/compare")
+def api_compare(keys: str = Query(..., description="Comma-separated complex_keys (max 6)")) -> dict[str, Any]:
+    key_list = [k.strip() for k in keys.split(",") if k.strip()]
+    items = service.compare_complexes(key_list)
+    return {"count": len(items), "items": items}
+
+
+@app.get("/api/v1/spatial/maup")
+def api_spatial_maup() -> dict[str, Any]:
+    return service.get_spatial_maup()
+
+
+@app.get("/api/v1/spatial/geojson/{layer}")
+def api_geojson(layer: str) -> dict[str, Any]:
+    try:
+        return service.get_geojson_layer(layer)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/v1/analysis/statistics")
+def api_statistics() -> dict[str, Any]:
+    return service.get_statistical_analysis()
+
+
+@app.get("/api/v1/model/summary")
+def api_model_summary() -> dict[str, Any]:
+    return service.get_model_summary()
+
+
+@app.get("/api/v1/dq/summary")
+def api_dq_summary() -> dict[str, Any]:
+    return service.get_dq_summary()
+
+
+@app.get("/api/v1/agent/tools")
+def api_agent_tools() -> dict[str, Any]:
+    return {"tools": TOOL_DEFINITIONS}
+
+
+@app.post("/api/v1/agent/ask")
+def api_agent_ask(body: AgentAskRequest) -> dict[str, Any]:
+    return ask_grounded_agent(body.question, context_complex_key=body.context_complex_key)
+
+
+if APP_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(APP_DIR)), name="static")
+
+    @app.get("/")
+    def serve_frontend() -> FileResponse:
+        return FileResponse(str(APP_DIR / "index.html"))

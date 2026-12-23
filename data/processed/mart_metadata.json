@@ -1,0 +1,11 @@
+{
+  "db_file": "urbanlens.duckdb",
+  "table_row_counts": {
+    "mart.dim_dong_context": 59,
+    "mart.dim_complex_profile": 9707,
+    "mart.mart_region_summary": 106,
+    "mart.mart_h3_res8_grid": 143,
+    "mart.fact_sales_enriched": 51189
+  },
+  "pit_window_check_zero_leakage": 0
+}

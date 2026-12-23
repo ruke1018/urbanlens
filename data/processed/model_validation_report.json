@@ -1,0 +1,243 @@
+{
+  "generated_at": "2026-12-23",
+  "selected_production_model": "L2a_LightGBM + L3_CQR_Calibrated_80pct_Interval",
+  "rolling_temporal_fold1": {
+    "window": "Train <=2025-06 -> Val 2025-H2",
+    "train_n": 25987,
+    "val_n": 9336,
+    "L0_Naive_Baseline": {
+      "r2_log": 0.5791,
+      "mdape_pct": 22.53,
+      "mape_pct": 27.49,
+      "rmse_manwon_m2": 604.7,
+      "mae_manwon_m2": 403.4
+    },
+    "L1_Hedonic_Ridge": {
+      "r2_log": 0.7684,
+      "mdape_pct": 14.35,
+      "mape_pct": 19.28,
+      "rmse_manwon_m2": 485.3,
+      "mae_manwon_m2": 288.6
+    },
+    "L2a_LightGBM": {
+      "r2_log": 0.8316,
+      "mdape_pct": 8.88,
+      "mape_pct": 15.33,
+      "rmse_manwon_m2": 370.3,
+      "mae_manwon_m2": 201.1
+    }
+  },
+  "temporal_holdout_2026_benchmark": [
+    {
+      "model": "L0_Naive_Baseline",
+      "r2_log": 0.5698,
+      "mdape_pct": 26.1,
+      "mape_pct": 29.63,
+      "rmse_manwon_m2": 557.9,
+      "mae_manwon_m2": 385.0,
+      "apt_mdape_pct": 24.58,
+      "villa_mdape_pct": 28.9,
+      "resid_morans_i": 0.253,
+      "resid_morans_p": 0.005
+    },
+    {
+      "model": "L1_Hedonic_Ridge",
+      "r2_log": 0.7523,
+      "mdape_pct": 16.8,
+      "mape_pct": 22.33,
+      "rmse_manwon_m2": 437.2,
+      "mae_manwon_m2": 280.0,
+      "apt_mdape_pct": 15.02,
+      "villa_mdape_pct": 20.93,
+      "resid_morans_i": 0.2226,
+      "resid_morans_p": 0.005
+    },
+    {
+      "model": "L2a_LightGBM",
+      "r2_log": 0.8111,
+      "mdape_pct": 12.9,
+      "mape_pct": 18.99,
+      "rmse_manwon_m2": 319.5,
+      "mae_manwon_m2": 212.1,
+      "apt_mdape_pct": 11.01,
+      "villa_mdape_pct": 17.68,
+      "resid_morans_i": 0.1318,
+      "resid_morans_p": 0.005
+    },
+    {
+      "model": "L2b_XGBoost",
+      "r2_log": 0.8111,
+      "mdape_pct": 12.63,
+      "mape_pct": 18.81,
+      "rmse_manwon_m2": 322.3,
+      "mae_manwon_m2": 210.4,
+      "apt_mdape_pct": 10.69,
+      "villa_mdape_pct": 17.63,
+      "resid_morans_i": 0.1312,
+      "resid_morans_p": 0.005
+    },
+    {
+      "model": "L3_LGBM_Median_CQR",
+      "r2_log": 0.8092,
+      "mdape_pct": 12.63,
+      "mape_pct": 18.97,
+      "rmse_manwon_m2": 336.1,
+      "mae_manwon_m2": 214.5,
+      "apt_mdape_pct": 10.68,
+      "villa_mdape_pct": 17.66,
+      "resid_morans_i": 0.1481,
+      "resid_morans_p": 0.005
+    }
+  ],
+  "conformal_calibration_2026": {
+    "nominal_coverage": 0.8,
+    "raw_quantile_coverage": 0.4276,
+    "calibrated_cqr_coverage_all": 0.7241,
+    "calibrated_cqr_coverage_apt": 0.6682,
+    "calibrated_cqr_coverage_villa": 0.8059,
+    "conformal_q_adjustment_log": {
+      "아파트": 0.0644,
+      "연립다세대": 0.2909
+    }
+  },
+  "spatial_vs_random_cv_audit": {
+    "random_5fold_cv": {
+      "mean_mdape_pct": 4.48,
+      "std_mdape_pct": 0.04,
+      "mean_r2_log": 0.9647
+    },
+    "spatial_block_legal_dong_5fold_cv": {
+      "mean_mdape_pct": 11.29,
+      "std_mdape_pct": 1.99,
+      "mean_r2_log": 0.832
+    },
+    "spatial_block_h3_res8_5fold_cv_exact": {
+      "mean_mdape_pct": 7.61,
+      "std_mdape_pct": 0.44,
+      "mean_r2_log": 0.8153
+    },
+    "spatial_optimism_gap_mdape_pct": 6.81
+  },
+  "subgroup_audit_2026": {
+    "Apartment": {
+      "n_test": 9420,
+      "mdape_pct": 11.01,
+      "pi80_coverage": 0.6682,
+      "median_pi80_rel_width": 0.33
+    },
+    "Villa_MultiFamily": {
+      "n_test": 6446,
+      "mdape_pct": 17.68,
+      "pi80_coverage": 0.8059,
+      "median_pi80_rel_width": 0.879
+    },
+    "BUILDING_EXACT": {
+      "n_test": 6164,
+      "mdape_pct": 11.36,
+      "pi80_coverage": 0.635,
+      "median_pi80_rel_width": 0.307
+    },
+    "PARCEL_DONG": {
+      "n_test": 9702,
+      "mdape_pct": 14.39,
+      "pi80_coverage": 0.7808,
+      "median_pi80_rel_width": 0.729
+    },
+    "Liquid_tx12m_ge3": {
+      "n_test": 9121,
+      "mdape_pct": 11.21,
+      "pi80_coverage": 0.6731,
+      "median_pi80_rel_width": 0.326
+    },
+    "Sparse_tx12m_lt3": {
+      "n_test": 6745,
+      "mdape_pct": 16.89,
+      "pi80_coverage": 0.7932,
+      "median_pi80_rel_width": 0.818
+    },
+    "Direct_Deal": {
+      "n_test": 1351,
+      "mdape_pct": 18.01,
+      "pi80_coverage": 0.7705,
+      "median_pi80_rel_width": 0.756
+    },
+    "Broker_Deal": {
+      "n_test": 14515,
+      "mdape_pct": 12.5,
+      "pi80_coverage": 0.7198,
+      "median_pi80_rel_width": 0.44
+    }
+  },
+  "risk_tier_validation_2026": {
+    "LOW": {
+      "n_complexes_total": 492,
+      "n_test_2026_tx": 7906,
+      "test_mdape_pct": 10.93,
+      "test_median_pi80_width": 0.311
+    },
+    "MEDIUM": {
+      "n_complexes_total": 2382,
+      "n_test_2026_tx": 3693,
+      "test_mdape_pct": 14.74,
+      "test_median_pi80_width": 0.677
+    },
+    "HIGH": {
+      "n_complexes_total": 6833,
+      "n_test_2026_tx": 4267,
+      "test_mdape_pct": 17.74,
+      "test_median_pi80_width": 0.895
+    }
+  },
+  "top_10_features": [
+    {
+      "feature": "log_pit_dong_lsco_price_12m",
+      "gain_importance": 53988.236158479005,
+      "gain_share_pct": 48.74
+    },
+    {
+      "feature": "log_jeonse_ref_per_m2",
+      "gain_importance": 21927.17228292115,
+      "gain_share_pct": 19.8
+    },
+    {
+      "feature": "log_buf500_lsco_price",
+      "gain_importance": 7416.954259328544,
+      "gain_share_pct": 6.7
+    },
+    {
+      "feature": "log_h3r8_lsco_price",
+      "gain_importance": 6916.516954854131,
+      "gain_share_pct": 6.24
+    },
+    {
+      "feature": "log_pit_complex_tx_12m",
+      "gain_importance": 3768.181945312768,
+      "gain_share_pct": 3.4
+    },
+    {
+      "feature": "log_area",
+      "gain_importance": 3199.3081828840077,
+      "gain_share_pct": 2.89
+    },
+    {
+      "feature": "building_age",
+      "gain_importance": 2814.5477522835135,
+      "gain_share_pct": 2.54
+    },
+    {
+      "feature": "log_land_price",
+      "gain_importance": 2154.005512073636,
+      "gain_share_pct": 1.94
+    },
+    {
+      "feature": "floor",
+      "gain_importance": 954.307806417346,
+      "gain_share_pct": 0.86
+    },
+    {
+      "feature": "legal_dong_code_10",
+      "gain_importance": 936.8487937897444,
+      "gain_share_pct": 0.85
+    }
+  ]
+}

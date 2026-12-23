@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UrbanLens — 공간 주거 가치 설명 및 시세 불확실성·리스크 진단</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>UrbanLens</h1>
+        <span class="subtitle">Seoul Spatial Valuation, Uncertainty & Risk Intelligence (마포·성동·강서·관악 Pilot)</span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="explore">지도 탐색 · 단지 진단</button>
+      <button class="tab-btn" data-tab="compare">단지 비교함 <span id="compare-badge" class="pill">0</span></button>
+      <button class="tab-btn" data-tab="evidence">공간 MAUP · 모델 검증 근거</button>
+      <button class="tab-btn" data-tab="agent">Grounded AI Agent</button>
+    </nav>
+    <div class="kpi-strip">
+      <span class="kpi-pill">51,189 실거래</span>
+      <span class="kpi-pill">9,707 단지</span>
+      <span class="kpi-pill ok">DQ Critical 0</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: EXPLORE & INSPECT -->
+    <section id="tab-explore" class="tab-panel active">
+      <div class="explore-grid">
+        <!-- Left Search Sidebar -->
+        <aside class="sidebar">
+          <div class="card filter-box">
+            <input id="search-q" type="text" placeholder="단지명·법정동 검색 (예: 래미안, 망원동, 화곡)" />
+            <div class="filter-row">
+              <select id="filter-gu">
+                <option value="">전체 파일럿 4구</option>
+                <option value="11440">마포구</option>
+                <option value="11200">성동구</option>
+                <option value="11500">강서구</option>
+                <option value="11620">관악구</option>
+              </select>
+              <select id="filter-type">
+                <option value="">전체 주택유형</option>
+                <option value="아파트">아파트</option>
+                <option value="연립다세대">연립다세대</option>
+              </select>
+            </div>
+            <div class="filter-row">
+              <select id="filter-risk">
+                <option value="">전체 리스크 등급</option>
+                <option value="LOW">LOW (안정)</option>
+                <option value="MEDIUM">MEDIUM (주의)</option>
+                <option value="HIGH">HIGH (고위험)</option>
+              </select>
+              <select id="filter-geo">
+                <option value="">전체 좌표계층</option>
+                <option value="BUILDING_EXACT">BUILDING_EXACT</option>
+                <option value="PARCEL_DONG">PARCEL_DONG</option>
+              </select>
+            </div>
+            <button id="btn-search" class="btn-primary">검색 적용</button>
+          </div>
+          <div id="result-meta" class="meta-line">로딩 중...</div>
+          <div id="result-list" class="result-list"></div>
+        </aside>
+
+        <!-- Center Map -->
+        <div class="map-column">
+          <div class="layer-bar">
+            <label><input type="checkbox" id="lyr-complexes" checked /> 정밀좌표 단지 (635)</label>
+            <label><input type="checkbox" id="lyr-h3" /> H3 Res 8 격자 (143)</label>
+            <label><input type="checkbox" id="lyr-legal" /> 법정동 경계 (59)</label>
+            <label><input type="checkbox" id="lyr-admin" /> 행정동 경계 (74)</label>
+            <label><input type="checkbox" id="lyr-flood" /> 2022-2025 침수흔적도</label>
+            <select id="map-color-mode">
+              <option value="risk">색상: Risk Tier</option>
+              <option value="price">색상: 중위 단가</option>
+            </select>
+          </div>
+          <div id="map"></div>
+          <div class="map-legend">
+            <span><i class="dot low"></i>LOW</span>
+            <span><i class="dot med"></i>MEDIUM</span>
+            <span><i class="dot high"></i>HIGH</span>
+            <span><i class="dot flood"></i>침수이력 폴리곤</span>
+            <span class="note">※ 지도 핀은 정밀좌표 검증군(BUILDING_EXACT)만 표시하며, PARCEL_DONG 단지는 좌측 목록에서 전체 조회 가능합니다.</span>
+          </div>
+        </div>
+
+        <!-- Right Detail Inspector -->
+        <aside class="inspector" id="inspector">
+          <div class="empty-state">
+            <h3>단지를 선택하세요</h3>
+            <p>좌측 검색 목록 또는 지도 핀을 클릭하면 추정 적정가, 보정 80% 예측구간, Valuation Confidence &amp; Risk Tier 근거, 실거래 추이, 유사 단지 Top 5를 확인할 수 있습니다.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: COMPARE -->
+    <section id="tab-compare" class="tab-panel">
+      <div class="section-wrap">
+        <div class="section-head">
+          <div>
+            <h2>단지 1:N 비교함</h2>
+            <p>탐색 화면이나 유사 단지 추천에서 <strong>+비교</strong> 버튼을 눌러 최대 6개 단지의 가격·불확실성·입지·리스크를 나란히 비교하세요.</p>
+          </div>
+          <button id="btn-clear-compare" class="btn-secondary">비교함 비우기</button>
+        </div>
+        <div id="compare-container" class="card"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: EVIDENCE (MAUP, STATS, MODELS) -->
+    <section id="tab-evidence" class="tab-panel">
+      <div class="section-wrap">
+        <h2>분석·공간·모델 검증 근거 (실측 아티팩트 실시간 조회)</h2>
+        <div class="evidence-grid">
+          <div class="card">
+            <h3>1. Progressive Model Ladder (2026 미래 홀드아웃)</h3>
+            <p class="small">Train 2024-2025 → Test 2026 (Zero Temporal Leakage, Leave-Self-Complex-Out)</p>
+            <div id="tbl-model-bench"></div>
+            <div id="box-cv-cal" class="callout-grid"></div>
+          </div>
+          <div class="card">
+            <h3>2. MAUP 공간 분석 단위 비교 &amp; 침수 민감도</h3>
+            <p class="small">동일 표본(635개 정밀좌표 단지)에서 공간 단위 변경 시 성능·공간자기상관·고위험 판정 변화</p>
+            <div id="tbl-maup"></div>
+            <div id="box-maup-notes" class="callout-grid"></div>
+          </div>
+          <div class="card full-span">
+            <h3>3. HC3 Hedonic OLS 핵심 가격 결정 요인 (통계적 유의성 검증)</h3>
+            <p class="small">공변량 통제 후 침수 폴리곤 직접 중첩(-16.6%)·직거래(-25.2%)·역세권 노선수(+2.1%) 등 경제적 영향</p>
+            <div id="tbl-ols"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: GROUNDED AI AGENT -->
+    <section id="tab-agent" class="tab-panel">
+      <div class="section-wrap agent-wrap">
+        <div class="card agent-card">
+          <h2>UrbanLens Grounded AI Agent (Principle 9 준수)</h2>
+          <p class="small">LLM이 수치를 임의 생성하지 않고, 등록된 <strong>7개 검증 Tool</strong>(DuckDB Mart·MAUP·HC3 OLS·CQR Model)을 호출해 실측 근거만 설명합니다. 파일럿 외 지역 질문은 거절합니다.</p>
+          <div class="chip-row">
+            <button class="chip" data-q="마포구 고위험 연립다세대 알려줘">마포구 고위험 연립다세대</button>
+            <button class="chip" data-q="왜 H3 Res 9 대신 H3 Res 8과 Buffer를 사용했어?">MAUP / H3 Res 8 선정 근거</button>
+            <button class="chip" data-q="침수 이력과 직거래가 가격에 미치는 통계적 영향은?">침수·직거래 HC3 OLS 영향</button>
+            <button class="chip" data-q="모델 성능과 Spatial CV, 리스크 등급 검증 결과 알려줘">모델·Spatial CV·CQR 검증</button>
+            <button class="chip" data-q="강서구 지역 현황 요약해줘">강서구 지역 현황</button>
+            <button class="chip warn" data-q="강남구 은마아파트 시세 알려줘">범위 외 거절 테스트(강남구)</button>
+          </div>
+          <div class="agent-input-row">
+            <input id="agent-input" type="text" placeholder="질문을 입력하세요..." />
+            <button id="btn-agent-ask" class="btn-primary">근거 기반 질의</button>
+          </div>
+          <div id="agent-log" class="agent-log"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

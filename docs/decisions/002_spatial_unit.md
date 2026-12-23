@@ -1,7 +1,7 @@
 # Decision 002 — Spatial Analysis Unit Architecture (GATE 3)
 
 - **Date**: 2026-12-23
-- **Status**: Proposed (Awaiting Product Owner Approval at GATE 3)
+- **Status**: Approved by Product Owner (GATE 3, 2026-12-23)
 - **Related Document**: `experiments/01_spatial_maup_report.md`, `data/processed/spatial_maup_results.json`
 
 ## Problem

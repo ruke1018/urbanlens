@@ -29,7 +29,9 @@ data/interim/*
 !data/interim/.gitkeep
 
 # Keep cleaned pilot CSV / JSON / SQL exports in data/processed/ and sql/ tracked in Git!
-# Ignore only oversized binary GIS/parquet files if > GitHub limits
+# Ignore only oversized binary GIS/parquet/duckdb files (reproducible in <2s via build_mart.py)
+*.duckdb
+*.duckdb.wal
 *.parquet
 *.gpkg
 *.shp

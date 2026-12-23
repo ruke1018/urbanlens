@@ -1,0 +1,27 @@
+services:
+  urbanlens-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: urbanlens-api
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
+  postgis:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: urbanlens-postgis
+    profiles: ["postgis"]
+    environment:
+      POSTGRES_USER: urbanlens
+      POSTGRES_PASSWORD: urbanlens_dev_password
+      POSTGRES_DB: urbanlens
+    ports:
+      - "5432:5432"
+    volumes:
+      - ../sql/01_staging_schema.sql:/docker-entrypoint-initdb.d/01_staging_schema.sql:ro
+      - ../sql/02_staging_seed_data.sql:/docker-entrypoint-initdb.d/02_staging_seed_data.sql:ro
+      - ../sql/04_mart_valuation_risk_seed.sql:/docker-entrypoint-initdb.d/04_mart_valuation_risk_seed.sql:ro
+      - ../sql/05_postgis_extensions.sql:/docker-entrypoint-initdb.d/05_postgis_extensions.sql:ro
