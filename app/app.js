@@ -164,9 +164,9 @@ window.jumpToDistrict = function (guCode, housingType) {
 // 3. Map Init & Layers
 function initMap() {
   state.map = L.map("map", { zoomControl: true }).setView([37.532, 126.942], 12);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-    attribution: "&copy; OpenStreetMap &copy; CARTO",
-    maxZoom: 18,
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 19,
   }).addTo(state.map);
 
   loadComplexesLayer();

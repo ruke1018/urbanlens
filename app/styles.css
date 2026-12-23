@@ -101,15 +101,15 @@ body {
   gap: 4px;
   max-width: 1440px;
   margin: 0 auto;
-  overflow-x: auto;
+  flex-wrap: wrap;
 }
 
 .nav-tab {
   background: transparent;
   border: none;
   color: #cbd5e1;
-  padding: 11px 18px;
-  font-size: 13.5px;
+  padding: 10px 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   border-bottom: 3px solid transparent;
@@ -371,6 +371,9 @@ tr.clickable-row { cursor: pointer; }
   border-radius: 10px;
   border: 1px solid var(--border);
   z-index: 1;
+}
+#map .leaflet-tile-pane {
+  filter: saturate(0.72) brightness(1.04) contrast(0.96);
 }
 .map-legend {
   display: flex;
