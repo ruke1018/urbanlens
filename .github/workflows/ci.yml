@@ -27,4 +27,4 @@ jobs:
         run: python -m src.ingestion.build_mart
 
       - name: Run full automated test suite (DQ, Spatial MAUP, Mart, Features, Models, API, Agent/MCP)
-        run: pytest -v tests/
+        run: python -m pytest -v tests/
