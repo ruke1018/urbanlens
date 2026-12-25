@@ -108,6 +108,16 @@ Principle 9(LLM 수치 생성 금지)를 엄수하는 Grounded Agent(`agent/grou
 
 ---
 
+## Model Monitoring Dashboard (PR #1 extension)
+
+Run `python -m src.ingestion.build_mart` then `uvicorn api.main:app` and open [http://127.0.0.1:8000/monitoring](http://127.0.0.1:8000/monitoring).
+
+- `GET /api/v1/model/monitoring`: auditable historical model ladder, CQR coverage, warning flags, and source report date.
+- `/monitoring`: browser dashboard with model comparison, subgroup coverage and monitoring warnings.
+- `.github/workflows/model-monitoring.yml`: weekly/on-demand/PR historical report audit; uploads JSON as a workflow artifact.
+- Validation: `python -m pytest -v tests/`.
+- **Not yet implemented:** scheduled data acquisition, new rolling backtests, autonomous retraining/model promotion, production hosting. CI success validates repository tests, not predictive generalization to unseen future data.
+
 ## Quickstart (Reproducible Execution — Zero API Keys)
 
 ```bash

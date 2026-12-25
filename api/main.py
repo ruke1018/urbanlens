@@ -136,6 +136,34 @@ def api_model_summary() -> dict[str, Any]:
     return service.get_model_summary()
 
 
+@app.get("/api/v1/model/monitoring")
+def api_model_monitoring() -> dict[str, Any]:
+    """Expose explicitly historical validation metrics and monitoring warnings."""
+    import json
+    from src.monitoring.audit_model import audit
+
+    report_path = Path(__file__).resolve().parents[1] / "data" / "processed" / "model_validation_report.json"
+    if not report_path.is_file():
+        raise HTTPException(status_code=503, detail="Stored validation report unavailable")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    return {
+        "audit": audit(report),
+        "benchmark": report["temporal_holdout_2026_benchmark"],
+        "calibration": report["conformal_calibration_2026"],
+        "disclaimer": "Historical stored report only; no new training or live prediction.",
+    }
+
+
+@app.get("/prediction-map")
+def serve_prediction_map() -> FileResponse:
+    return FileResponse(str(APP_DIR / "prediction_map.html"))
+
+
+@app.get("/monitoring")
+def serve_monitoring_dashboard() -> FileResponse:
+    return FileResponse(str(APP_DIR / "monitoring.html"))
+
+
 @app.get("/api/v1/dq/summary")
 def api_dq_summary() -> dict[str, Any]:
     return service.get_dq_summary()

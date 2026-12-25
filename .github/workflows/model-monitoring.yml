@@ -1,0 +1,26 @@
+name: UrbanLens Model Monitoring
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 1 * * 1"
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test monitoring rules
+        run: python -m unittest discover -s tests -p 'test_monitoring_agent.py' -v
+      - name: Audit stored validation report
+        run: python -m src.monitoring.audit_model
+      - name: Publish machine-readable audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-monitoring-report
+          path: artifacts/model_monitoring.json
