@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UrbanLens | 모델 검증 운영판</title>
+<style>body{font-family:system-ui,sans-serif;background:#f5f7fb;color:#18283b;margin:0}main{max-width:1000px;margin:40px auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.card{background:white;border:1px solid #dce4ed;border-radius:14px;padding:20px;box-shadow:0 2px 8px #13243a0b}.metric{font-size:32px;font-weight:700}.warn{color:#b45309}.good{color:#047857}small{color:#64748b}table{width:100%;border-collapse:collapse;background:white}td,th{padding:12px;border-bottom:1px solid #e2e8f0;text-align:left}a{color:#1761a0}button{background:#173b63;color:white;border:0;border-radius:7px;padding:10px 16px;cursor:pointer}li{margin:8px 0}</style></head>
+<body><main><header><div><a href="/">← UrbanLens 홈</a><h1>예측모델 검증 운영판</h1><p>기존 저장된 검증 결과 기반 · 신규 재학습 아님</p></div><button onclick="load()">보고서 다시 읽기</button></header>
+<p id="state" role="status">검증 보고서를 불러오는 중...</p><div class="cards" id="cards"></div>
+<h2>모델 성능 비교 (2026 홀드아웃)</h2><div class="card"><table><thead><tr><th>모델</th><th>MdAPE</th><th>RMSE (만원/㎡)</th></tr></thead><tbody id="models"></tbody></table></div>
+<h2>운영 경고</h2><div class="card"><ul id="warnings"></ul></div>
+<p><small>해석: 커버리지는 실제 관측값이 80% 예측구간 안에 포함되는 비율입니다. 명목 80%보다 낮으면 불확실성을 과소평가할 수 있습니다. 저장된 과거 보고서만 표시하며 최신 실거래 성능을 의미하지 않습니다.</small></p></main>
+<script>
+function el(tag,txt){const e=document.createElement(tag);e.textContent=String(txt);return e}
+async function load(){const state=document.getElementById('state');state.textContent='불러오는 중...';try{
+const r=await fetch('/api/v1/model/monitoring',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
+const data=await r.json(),a=data.audit,c=data.calibration;
+state.textContent='원본 보고서 날짜: '+(a.source_generated_at||'미기록')+' · 검증 방식: 저장된 보고서 재검토';
+const cards=document.getElementById('cards');cards.replaceChildren();
+for(const [name,val,suffix] of [['홀드아웃 MdAPE',a.selected_mdape_pct,'%'],['전체 구간 커버리지',(a.overall_coverage*100).toFixed(2),'%'],['아파트 커버리지',(c.calibrated_cqr_coverage_apt*100).toFixed(2),'%'],['연립·다세대 커버리지',(c.calibrated_cqr_coverage_villa*100).toFixed(2),'%']]){
+const box=el('div','');box.className='card';box.append(el('small',name));const metric=el('div',val+suffix);metric.className='metric';box.append(metric);cards.append(box)}
+const tbody=document.getElementById('models');tbody.replaceChildren();
+for(const m of data.benchmark){const tr=document.createElement('tr');for(const v of [m.model,m.mdape_pct+'%',m.rmse_manwon_m2])tr.append(el('td',v));tbody.append(tr)}
+const warnings=document.getElementById('warnings');warnings.replaceChildren();for(const w of a.warnings)warnings.append(el('li',w));if(!a.warnings.length)warnings.append(el('li','설정된 경고 기준 통과'));
+}catch(e){state.textContent='보고서 조회 실패: '+e.message}}
+load();
+</script></body></html>
