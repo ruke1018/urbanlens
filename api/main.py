@@ -154,6 +154,11 @@ def api_model_monitoring() -> dict[str, Any]:
     }
 
 
+@app.get("/prediction-map")
+def serve_prediction_map() -> FileResponse:
+    return FileResponse(str(APP_DIR / "prediction_map.html"))
+
+
 @app.get("/monitoring")
 def serve_monitoring_dashboard() -> FileResponse:
     return FileResponse(str(APP_DIR / "monitoring.html"))
