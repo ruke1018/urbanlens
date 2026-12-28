@@ -546,12 +546,17 @@ def render_report(r: dict[str, Any]) -> str:
         "- USD/KRW is a single market series. This is a pilot risk-monitoring tool, not a complete corporate treasury system.",
         "- A model that beats the benchmark historically is not guaranteed to beat it in the future.",
         "",
-        *("### Optional source warnings", "", *[f"- {warning}" for warning in r.get("source_warnings", [])], "") if r.get("source_warnings") else "",
         "## Business use",
         "",
         "An importer with upcoming USD payables can use an elevated-volatility alert or a wider forecast interval to trigger an internal exposure review, compare cash-flow scenarios, and escalate the timing of a hedge-policy discussion. An exporter can use the same signals to review the KRW value of expected USD receipts. The agent does not choose a hedge ratio or execute a transaction.",
         "",
     ]
+    if r.get("source_warnings"):
+        insertion = ["### Optional source warnings", ""]
+        insertion.extend([f"- {warning}" for warning in r["source_warnings"]])
+        insertion.append("")
+        position = lines.index("## Business use")
+        lines[position:position] = insertion
     return "\n".join(lines)
 
 
