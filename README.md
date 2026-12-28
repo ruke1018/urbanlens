@@ -142,3 +142,14 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000
 docker compose -f docker/docker-compose.yml up --build
 # docker compose -f docker/docker-compose.yml --profile postgis up -d
 ```
+
+
+## Market Time-Series Intelligence
+
+A separate workflow analyzes monthly residential transaction activity and median unit prices by pilot district and housing type. It is unrelated to industrial equipment or sensor data.
+
+- Run `python -m src.timeseries.market_intelligence` to aggregate cleaned transactions, exclude the incomplete latest month, run expanding-window one-step-ahead backtests, compare Fourier Ridge against seasonal naive, and forecast the next three months.
+- API: `GET /api/v1/market/intelligence` (optional `gu_code`, `housing_type`, `metric` filters).
+- Dashboard: `http://127.0.0.1:8000/market-intelligence`.
+- Outputs: `forecast.json`, `monthly_panel.csv`, and `rolling_backtest.csv` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
+- Transaction counts proxy observed market activity, not latent demand. Forecasts are exploratory, not investment advice.
