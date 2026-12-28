@@ -502,7 +502,7 @@ def render_report(r: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "Dates are weekday estimates only; the calendar does not apply Korean or U.S. market holidays. Forecasts are conditional estimates, not guaranteed outcomes.",
+        "Dates are weekday estimates that skip fixed New Year's Day and Christmas closures; movable Korean, U.S. and ECB holidays are not fully modeled. Forecasts are conditional estimates, not guaranteed outcomes.",
         "",
         "## Out-of-sample model evaluation",
         "",
