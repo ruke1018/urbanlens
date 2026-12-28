@@ -194,7 +194,6 @@ def serve_market_intelligence() -> FileResponse:
     return FileResponse(str(APP_DIR / "market_intelligence.html"))
 
 
-@lru_cache(maxsize=1)
 def _load_autonomous_market_report() -> dict[str, Any]:
     import json
 
