@@ -421,6 +421,7 @@ def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
             "selected_model_label": selection["selected_model_label"],
             "selection_reason": selection["selection_reason"],
             "validation_origins": selection["validation_origins"],
+            "validation_baseline_mae_pct": selection["validation_baseline_mae_pct"],
             "holdout_origins": selection["holdout_origins"],
             "validation_candidates": selection["validation_candidates"],
             "holdout_metrics": selection["holdout_metrics"],
