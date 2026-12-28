@@ -16,7 +16,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: fx-risk-pulse-\${{ github.ref }}
+  group: fx-risk-pulse-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -48,8 +48,8 @@ jobs:
 
       - name: Publish decision report to persistent GitHub Issue
         env:
-          GH_TOKEN: \${{ github.token }}
-        run: gh issue edit 5 --repo "\${{ github.repository }}" --body-file projects/fx-risk-pulse/output/latest_report.md
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue edit 5 --repo "${{ github.repository }}" --body-file projects/fx-risk-pulse/output/latest_report.md
 
       - name: Add report to workflow summary
         run: cat projects/fx-risk-pulse/output/latest_report.md >> "$GITHUB_STEP_SUMMARY"
@@ -58,7 +58,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fx-risk-pulse-\${{ github.run_number }}
+          name: fx-risk-pulse-${{ github.run_number }}
           path: |
             projects/fx-risk-pulse/output/
           if-no-files-found: warn
