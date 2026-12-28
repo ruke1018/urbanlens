@@ -277,6 +277,7 @@ def select_model(backtest: dict[str, Any]) -> dict[str, Any]:
         "selected_model_label": MODEL_LABELS[selected],
         "selection_reason": gate_reason,
         "validation_origins": len(validation_dates),
+        "validation_baseline_mae_pct": float(np.mean([r["path_mae_pct"] for r in grouped["validation"]["random_walk"]])),
         "holdout_origins": len(holdout.get("random_walk", [])),
         "validation_candidates": candidates,
         "holdout_metrics": holdout_summary,
@@ -370,6 +371,12 @@ def _wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, fl
     return center - margin, center + margin
 
 
+def next_weekday_dates(last_observation: pd.Timestamp, as_of: pd.Timestamp | None = None, horizon: int = HORIZON) -> pd.DatetimeIndex:
+    today = (pd.Timestamp.now() if as_of is None else pd.Timestamp(as_of)).normalize()
+    anchor = max(pd.Timestamp(last_observation).normalize(), today)
+    return pd.bdate_range(anchor + pd.offsets.BDay(1), periods=horizon)
+
+
 def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     prices = data["USD_KRW"].dropna()
@@ -379,7 +386,7 @@ def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
     risk = risk_snapshot(data)
     forecast_values = forecast_model(selection["selected_model"], prices, HORIZON)
     q_values = intervals["relative_error_quantile_pct_by_horizon"]
-    future_dates = pd.bdate_range(prices.index[-1] + pd.offsets.BDay(1), periods=HORIZON)
+    future_dates = next_weekday_dates(prices.index[-1], horizon=HORIZON)
     forecast_rows = []
     for i, (date, value, q) in enumerate(zip(future_dates, forecast_values, q_values), start=1):
         forecast_rows.append({
@@ -498,7 +505,18 @@ def render_report(r: dict[str, Any]) -> str:
         f"- Chronological validation origins: {bt['validation_origins']}; untouched holdout origins: {bt['holdout_origins']}.",
         "- Models compete on mean absolute percentage error across the next five observed FX values.",
         "",
-        "| Model | Holdout path MAPE |",
+        f"- Validation random-walk benchmark path MAPE: **{bt['validation_baseline_mae_pct']:.4f}%**.",
+        "",
+        "| Challenger | Validation improvement vs random walk | Bootstrap P(challenger better) | 95% improvement interval |",
+        "|---|---:|---:|---:|",
+        *[
+            f"| {MODEL_LABELS[item['model']]} | {item['mean_improvement_pct']:+.2f}% | {item['probability_challenger_better']:.1%} | {item['improvement_ci_low_pct']:+.2f}% to {item['improvement_ci_high_pct']:+.2f}% |"
+            for item in bt["validation_candidates"]
+        ],
+        "",
+        "Only a challenger with at least 30 validation origins, bootstrap P at least 95%, and a strictly positive 95% improvement interval can replace the random-walk benchmark.",
+        "",
+        "| Model | Holdout path MAPE (descriptive) |",
         "|---|---:|",
     ]
     for name, metrics in bt["holdout_metrics"].items():
