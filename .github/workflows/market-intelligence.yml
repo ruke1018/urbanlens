@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Restore cached source data
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/cache/restore@v4
         with:
           path: data/raw
@@ -34,18 +34,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install "numpy>=1.26,<2" "pandas>=2.2" "scikit-learn>=1.5" "pytest>=8" "geopandas>=1.0" "shapely>=2.0" "pyproj>=3.6" "requests>=2.32" "h3>=4.0"
       - name: Refresh D1 sales feed, ensure auxiliary inputs exist, and rebuild cleaned transactions
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
           python -c "from src.ingestion.download_zero_key import run_all, download_d1_sales; run_all(force=False); download_d1_sales(force=True)"
           python -c "from src.quality.dq_checks import run_phase3_dq; result=run_phase3_dq(); print(result)"
       - name: Save refreshed source data cache
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/cache/save@v4
         with:
           path: data/raw
           key: urbanlens-raw-${{ runner.os }}-${{ github.run_id }}
       - name: Restore previous agent state
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/cache/restore@v4
         with:
           path: artifacts/market_intelligence/agent_state.json
@@ -59,7 +59,7 @@ jobs:
       - name: Run nested model-selection, bootstrap and interval-calibration agent
         run: python -m src.timeseries.market_autonomous_agent --panel artifacts/market_intelligence/monthly_panel.csv --source data/processed/sales_clean_pilot.csv --output-dir artifacts/market_intelligence --state artifacts/market_intelligence/agent_state.json
       - name: Save agent state for the next scheduled run
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/cache/save@v4
         with:
           path: artifacts/market_intelligence/agent_state.json
@@ -78,7 +78,7 @@ jobs:
             artifacts/market_intelligence/agent_state.json
           if-no-files-found: error
       - name: Publish latest report to persistent GitHub Issue
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/github-script@v7
         with:
           script: |
