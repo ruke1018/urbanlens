@@ -77,3 +77,4 @@ def test_forecast_dates_are_future_weekdays_relative_to_report_date():
     assert len(dates) == 5
     assert all(date > as_of for date in dates)
     assert all(date.weekday() < 5 for date in dates)
+    assert not any((date.month, date.day) == (1, 1) for date in dates)
