@@ -3,6 +3,7 @@ name: FX Risk Pulse
 on:
   push:
     branches:
+      - main
       - feat/fx-risk-pulse-agent
     paths:
       - "projects/fx-risk-pulse/**"
