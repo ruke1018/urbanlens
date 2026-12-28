@@ -8,7 +8,7 @@ FRED의 USD/KRW 및 글로벌 금융시장 지표를 자동 수집하고, 단기
 - `VIXCLS`: CBOE VIX (FRED, optional context)
 - `DGS10`: 미국 10년 국채 수익률 (FRED, optional context)
 - `DTWEXBGS`: 미국 광의 달러지수 (FRED, optional context)
-- FX 핵심 데이터는 ECB reference rates를 사용하며, FRED macro context가 응답하지 않아도 핵심 분석은 계속 진행
+- FX 핵심 데이터는 ECB reference rates를 사용합니다. FRED macro context는 기본적으로 생략하며, `FXRP_FETCH_FRED_CONTEXT=1`일 때만 선택적으로 수집합니다. FRED 장애가 핵심 FX 분석을 중단시키지 않습니다.
 
 ## 분석 흐름
 1. 매일 데이터 수집 및 날짜·결측·중복·양수 가격 검사
