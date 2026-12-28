@@ -3,7 +3,7 @@
 ## What it does
 The agent is a closed-loop, deterministic model-selection and monitoring process. It is not an LLM that invents a confidence score.
 
-1. Refresh official Seoul source data and rebuild the clean sales dataset (scheduled/manual workflow only).
+1. Force-refresh the official D1 sales feed, download any missing auxiliary D2-D10 source inputs, and rebuild the clean sales dataset (scheduled/manual workflow only; cached auxiliary inputs are reused).
 2. Run source-quality checks: freshness, invalid dates/prices, duplicate deal IDs, and SHA-256 snapshot fingerprint.
 3. Aggregate district × housing type × month.
 4. At every outer forecast origin, select among last-value, seasonal-naive, 3-month moving average, and three Fourier Ridge candidates using only earlier inner rolling-origin folds.
