@@ -42,3 +42,8 @@ Open /market-intelligence or call GET /api/v1/market/intelligence. The CLI write
 ## Deterministic market-watch agent
 
 After the forecast run, src/timeseries/market_agent.py consumes forecast.json and emits market_watch.json plus market_watch.md. It compares the next-three-month activity forecast with the latest three observed months and the price forecast with the latest observed median. It labels a review signal (activity up/down/flat × price up/down/flat), records the selected models and rolling-origin fold counts, and lists concrete next checks for an analyst. This is a deterministic, grounded rules engine—not an LLM and not a property buy/sell recommender.
+
+
+## Autonomous model-selection agent
+
+See [autonomous_market_agent.md](autonomous_market_agent.md). The new agent runs nested expanding-window 3-step model selection, block-bootstrap baseline superiority tests, chronological prediction-interval calibration/audit, source DQ checks, state comparison, and challenger promotion gates. Scheduled/manual workflows refresh source data and publish a persistent GitHub Issue report. It does not claim bootstrap P is future forecast accuracy.
