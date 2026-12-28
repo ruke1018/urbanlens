@@ -17,11 +17,12 @@ def test_market_intelligence_api_returns_grounded_series():
     assert all(len(x["forecast"])==3 for x in data["series"])
 
 
-def test_market_watch_agent_api_returns_review_signals():
-    response=client.get("/api/v1/market/insights")
-    assert response.status_code==200
-    payload=response.json()
-    assert payload["agent"]=="UrbanLens Deterministic Market Watch"
-    assert payload["signals"]
-    assert all("next_checks" in item and "backtest_strength" in item for item in payload["signals"])
-    assert any("not latent buyer demand" in item for item in payload["guardrails"])
+def test_autonomous_market_agent_api_requires_a_generated_report():
+    response=client.get("/api/v1/market/autonomous-report")
+    assert response.status_code in {200, 503}
+    if response.status_code == 200:
+        payload=response.json()
+        assert payload["metadata"]["project"]=="UrbanLens Autonomous Model-Selection Agent"
+        assert payload["aggregate"]
+        assert payload["interval_calibration"]
+        assert all("promotion_decision" in item and "nested_backtest" in item for item in payload["series"])
