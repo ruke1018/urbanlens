@@ -18,7 +18,6 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 FRED = {
-    "USD_KRW": "DEXKOUS",
     "VIX": "VIXCLS",
     "US_10Y": "DGS10",
     "BROAD_USD": "DTWEXBGS",
@@ -73,14 +72,19 @@ def fetch_fred_series(series_id: str, timeout: tuple[int, int] = (10, 20)) -> pd
 def fetch_market_data() -> pd.DataFrame:
     parts = [fetch_ecb_usd_krw()]
     source_warnings = []
-    for name, series_id in FRED.items():
-        try:
-            series = fetch_fred_series(series_id)
-            series.name = name
-            parts.append(series)
-        except Exception as exc:
-            source_warnings.append(f"Optional FRED context {series_id} unavailable: {type(exc).__name__}: {exc}")
-            print(f"[WARN] Optional FRED context {series_id} unavailable: {exc}")
+    if os.getenv("FXRP_FETCH_FRED_CONTEXT", "0") == "1":
+        for name, series_id in FRED.items():
+            try:
+                series = fetch_fred_series(series_id, timeout=(5, 8))
+                series.name = name
+                parts.append(series)
+            except Exception as exc:
+                source_warnings.append(f"Optional FRED context {series_id} unavailable: {type(exc).__name__}: {exc}")
+                print(f"[WARN] Optional FRED context {series_id} unavailable: {exc}")
+                parts.append(pd.Series(dtype=float, name=name))
+    else:
+        source_warnings.append("Optional FRED macro context was skipped in this run; core USD/KRW analysis uses ECB reference rates.")
+        for name in FRED:
             parts.append(pd.Series(dtype=float, name=name))
     frame = pd.concat(parts, axis=1).sort_index()
     frame = frame[~frame.index.duplicated(keep="last")]
