@@ -1,0 +1,548 @@
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import requests
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+FRED = {
+    "USD_KRW": "DEXKOUS",
+    "VIX": "VIXCLS",
+    "US_10Y": "DGS10",
+    "BROAD_USD": "DTWEXBGS",
+}
+MODEL_NAMES = ("random_walk", "drift_60", "mean_reversion_60", "fourier_ridge", "autoregressive_ridge")
+MODEL_LABELS = {
+    "random_walk": "Random walk (benchmark)",
+    "drift_60": "60-day drift",
+    "mean_reversion_60": "60-day mean reversion",
+    "fourier_ridge": "Fourier Ridge",
+    "autoregressive_ridge": "Autoregressive Ridge",
+}
+HORIZON = 5
+MIN_TRAIN = 500
+BACKTEST_LOOKBACK = 1260
+ORIGIN_STEP = 5
+
+
+def fetch_fred_series(series_id: str, timeout: int = 60) -> pd.Series:
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
+    response = requests.get(url, timeout=timeout, headers={"User-Agent": "FX-Risk-Pulse/1.0"})
+    response.raise_for_status()
+    frame = pd.read_csv(io.StringIO(response.text))
+    if frame.shape[1] < 2:
+        raise ValueError(f"Unexpected FRED response for {series_id}: {frame.columns.tolist()}")
+    date_col = frame.columns[0]
+    value_col = series_id if series_id in frame.columns else frame.columns[1]
+    frame[date_col] = pd.to_datetime(frame[date_col], errors="coerce")
+    frame[value_col] = pd.to_numeric(frame[value_col], errors="coerce")
+    series = frame.dropna(subset=[date_col]).set_index(date_col)[value_col]
+    series.name = series_id
+    return series.sort_index()
+
+
+def fetch_market_data() -> pd.DataFrame:
+    parts = []
+    for name, series_id in FRED.items():
+        series = fetch_fred_series(series_id)
+        series.name = name
+        parts.append(series)
+    frame = pd.concat(parts, axis=1).sort_index()
+    frame = frame[~frame.index.duplicated(keep="last")]
+    frame["USD_KRW"] = pd.to_numeric(frame["USD_KRW"], errors="coerce")
+    frame = frame.dropna(subset=["USD_KRW"])
+    frame = frame[frame["USD_KRW"] > 0]
+    for col in ("VIX", "US_10Y", "BROAD_USD"):
+        frame[col] = pd.to_numeric(frame[col], errors="coerce").ffill()
+    if len(frame) < MIN_TRAIN + HORIZON + 100:
+        raise ValueError(f"Insufficient usable FX observations: {len(frame)}")
+    if not frame.index.is_monotonic_increasing or frame.index.has_duplicates:
+        raise ValueError("FX date index is not strictly ordered and unique")
+    return frame
+
+
+def _fourier_features(t: np.ndarray) -> np.ndarray:
+    t = np.asarray(t, dtype=float)
+    columns = [t / 252.0]
+    for period in (5.0, 20.0, 60.0, 252.0):
+        columns.extend([np.sin(2 * np.pi * t / period), np.cos(2 * np.pi * t / period)])
+    return np.column_stack(columns)
+
+
+def _ar_features(history: list[float] | np.ndarray) -> np.ndarray:
+    values = np.asarray(history, dtype=float)
+    return np.asarray(
+        [values[-lag] for lag in (1, 2, 3, 5, 10, 20)]
+        + [float(np.std(values[-5:], ddof=1)), float(np.std(values[-20:], ddof=1))]
+    ).reshape(1, -1)
+
+
+def forecast_model(name: str, train: pd.Series | np.ndarray, horizon: int = HORIZON) -> np.ndarray:
+    prices = np.asarray(train, dtype=float)
+    if len(prices) < 30 or np.any(~np.isfinite(prices)) or np.any(prices <= 0):
+        raise ValueError("Training prices must contain at least 30 finite positive values")
+    log_prices = np.log(prices)
+    returns = np.diff(log_prices)
+    last = float(prices[-1])
+
+    if name == "random_walk":
+        return np.repeat(last, horizon)
+    if name == "drift_60":
+        drift = float(np.mean(returns[-60:]))
+        return last * np.exp(drift * np.arange(1, horizon + 1))
+    if name == "mean_reversion_60":
+        target = float(np.mean(log_prices[-60:]))
+        speed = 0.12
+        steps = np.arange(1, horizon + 1)
+        projected = log_prices[-1] + (target - log_prices[-1]) * (1 - (1 - speed) ** steps)
+        return np.exp(projected)
+    if name == "fourier_ridge":
+        t = np.arange(len(log_prices), dtype=float)
+        model = make_pipeline(StandardScaler(), Ridge(alpha=8.0))
+        model.fit(_fourier_features(t), log_prices)
+        future_t = np.arange(len(log_prices), len(log_prices) + horizon, dtype=float)
+        return np.exp(model.predict(_fourier_features(future_t)))
+    if name == "autoregressive_ridge":
+        if len(returns) < 40:
+            return np.repeat(last, horizon)
+        x, y = [], []
+        for t in range(20, len(returns)):
+            x.append(_ar_features(returns[:t]).ravel())
+            y.append(returns[t])
+        model = make_pipeline(StandardScaler(), Ridge(alpha=12.0))
+        model.fit(np.asarray(x), np.asarray(y))
+        history = list(returns.astype(float))
+        predicted_returns = []
+        for _ in range(horizon):
+            predicted = float(model.predict(_ar_features(history))[0])
+            predicted_returns.append(predicted)
+            history.append(predicted)
+        return last * np.exp(np.cumsum(predicted_returns))
+    raise ValueError(f"Unknown model: {name}")
+
+
+def _origin_errors(actual: np.ndarray, predicted: np.ndarray) -> np.ndarray:
+    return np.abs((np.asarray(predicted) - np.asarray(actual)) / np.asarray(actual)) * 100.0
+
+
+def walk_forward_backtest(prices: pd.Series, horizon: int = HORIZON) -> dict[str, Any]:
+    values = prices.to_numpy(dtype=float)
+    start = max(MIN_TRAIN, len(values) - BACKTEST_LOOKBACK)
+    origins = list(range(start, len(values) - horizon + 1, ORIGIN_STEP))
+    if len(origins) < 60:
+        raise ValueError(f"Need at least 60 rolling origins; found {len(origins)}")
+    records: list[dict[str, Any]] = []
+    for origin in origins:
+        train = values[:origin]
+        actual = values[origin:origin + horizon]
+        for model_name in MODEL_NAMES:
+            prediction = forecast_model(model_name, train, horizon)
+            errors = _origin_errors(actual, prediction)
+            records.append({
+                "origin": str(prices.index[origin - 1].date()),
+                "model": model_name,
+                "path_mae_pct": float(np.mean(errors)),
+                "horizon_errors": errors.tolist(),
+                "actual": actual.tolist(),
+                "forecast": prediction.tolist(),
+            })
+    return {"origins": origins, "records": records, "horizon": horizon}
+
+
+def _paired_block_bootstrap(
+    baseline: np.ndarray,
+    challenger: np.ndarray,
+    seed: int = 717,
+    iterations: int = 2000,
+    block_size: int = 4,
+) -> dict[str, float]:
+    baseline = np.asarray(baseline, dtype=float)
+    challenger = np.asarray(challenger, dtype=float)
+    if len(baseline) != len(challenger) or len(baseline) < 8:
+        raise ValueError("Bootstrap requires paired arrays with at least 8 observations")
+    improvements = (baseline - challenger) / np.maximum(baseline, 1e-12) * 100.0
+    rng = np.random.default_rng(seed)
+    n = len(improvements)
+    n_blocks = math.ceil(n / block_size)
+    samples = np.empty(iterations, dtype=float)
+    starts = np.arange(n)
+    for i in range(iterations):
+        picked = []
+        for start in rng.choice(starts, size=n_blocks, replace=True):
+            picked.extend((start + np.arange(block_size)) % n)
+        samples[i] = float(np.mean(improvements[np.asarray(picked[:n])]))
+    return {
+        "probability_challenger_better": float(np.mean(samples > 0)),
+        "improvement_ci_low_pct": float(np.quantile(samples, 0.025)),
+        "improvement_ci_high_pct": float(np.quantile(samples, 0.975)),
+        "mean_improvement_pct": float(np.mean(improvements)),
+    }
+
+
+def _record_map(backtest: dict[str, Any], split_origins: set[str]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    result: dict[str, dict[str, list[dict[str, Any]]]] = {"validation": {}, "holdout": {}}
+    for record in backtest["records"]:
+        split = "validation" if record["origin"] in split_origins else "holdout"
+        result[split].setdefault(record["model"], []).append(record)
+    return result
+
+
+def select_model(backtest: dict[str, Any]) -> dict[str, Any]:
+    origin_dates = sorted({r["origin"] for r in backtest["records"]})
+    cut = int(len(origin_dates) * 0.60)
+    validation_dates = set(origin_dates[:cut])
+    grouped = _record_map(backtest, validation_dates)
+    baseline_records = grouped["validation"]["random_walk"]
+    baseline = np.asarray([r["path_mae_pct"] for r in baseline_records])
+    candidates = []
+    for name in MODEL_NAMES:
+        if name == "random_walk":
+            continue
+        records = grouped["validation"].get(name, [])
+        errors = np.asarray([r["path_mae_pct"] for r in records])
+        if len(errors) != len(baseline) or not len(errors):
+            continue
+        stats = _paired_block_bootstrap(baseline, errors)
+        candidates.append({"model": name, **stats})
+    candidates.sort(key=lambda x: x["mean_improvement_pct"], reverse=True)
+    best = candidates[0] if candidates else None
+    selected = "random_walk"
+    gate_reason = "No challenger passed the validation evidence gate."
+    if best and len(baseline) >= 30 and best["probability_challenger_better"] >= 0.95 and best["improvement_ci_low_pct"] > 0:
+        selected = best["model"]
+        gate_reason = "Challenger passed the validation bootstrap gate."
+    holdout = grouped["holdout"]
+    holdout_summary = {}
+    for name, records in holdout.items():
+        holdout_summary[name] = {
+            "origins": len(records),
+            "mae_pct": float(np.mean([r["path_mae_pct"] for r in records])),
+        }
+    selected_records = holdout.get(selected, [])
+    baseline_records = holdout.get("random_walk", [])
+    if selected_records and baseline_records:
+        selected_errors = np.asarray([r["path_mae_pct"] for r in selected_records])
+        baseline_errors = np.asarray([r["path_mae_pct"] for r in baseline_records])
+        holdout_comparison = _paired_block_bootstrap(baseline_errors, selected_errors)
+    else:
+        holdout_comparison = None
+    return {
+        "selected_model": selected,
+        "selected_model_label": MODEL_LABELS[selected],
+        "selection_reason": gate_reason,
+        "validation_origins": len(validation_dates),
+        "holdout_origins": len(holdout.get("random_walk", [])),
+        "validation_candidates": candidates,
+        "holdout_metrics": holdout_summary,
+        "holdout_comparison": holdout_comparison,
+        "validation_dates": sorted(validation_dates),
+    }
+
+
+def calibrate_intervals(backtest: dict[str, Any], selection: dict[str, Any]) -> dict[str, Any]:
+    selected = selection["selected_model"]
+    validation_dates = set(selection["validation_dates"])
+    validation = [r for r in backtest["records"] if r["model"] == selected and r["origin"] in validation_dates]
+    holdout = [r for r in backtest["records"] if r["model"] == selected and r["origin"] not in validation_dates]
+    horizon = backtest["horizon"]
+    quantiles = []
+    coverage = []
+    for h in range(horizon):
+        errors = np.asarray([r["horizon_errors"][h] for r in validation], dtype=float)
+        q = float(np.quantile(errors, 0.80))
+        holdout_errors = np.asarray([r["horizon_errors"][h] for r in holdout], dtype=float)
+        quantiles.append(q)
+        coverage.append(float(np.mean(holdout_errors <= q)) if len(holdout_errors) else float("nan"))
+    return {
+        "target_coverage": 0.80,
+        "relative_error_quantile_pct_by_horizon": quantiles,
+        "holdout_coverage_by_horizon": coverage,
+        "validation_origins": len(validation),
+        "holdout_origins": len(holdout),
+    }
+
+
+def risk_snapshot(data: pd.DataFrame) -> dict[str, Any]:
+    prices = data["USD_KRW"].astype(float)
+    returns = np.log(prices).diff().dropna()
+    rolling_vol = returns.rolling(20).std() * np.sqrt(252) * 100
+    valid_vol = rolling_vol.dropna()
+    current_vol = float(valid_vol.iloc[-1])
+    q33, q67, q90 = [float(valid_vol.quantile(q)) for q in (0.33, 0.67, 0.90)]
+    if current_vol >= q90:
+        regime = "HIGH"
+    elif current_vol >= q67:
+        regime = "ELEVATED"
+    elif current_vol <= q33:
+        regime = "LOW"
+    else:
+        regime = "NORMAL"
+    recent_returns = returns.tail(252)
+    one_day_var95 = float(-recent_returns.quantile(0.05) * 100)
+    one_day_var99 = float(-recent_returns.quantile(0.01) * 100)
+    five_day_returns = np.log(prices / prices.shift(5)).dropna().tail(252)
+    five_day_var95 = float(-five_day_returns.quantile(0.05) * 100)
+    latest_five_day = float(np.log(prices.iloc[-1] / prices.iloc[-6]) * 100)
+    five_day_threshold = float(five_day_returns.abs().quantile(0.95) * 100)
+    alerts = []
+    if current_vol >= q90:
+        alerts.append("20-day realized volatility is in its historical top decile.")
+    if abs(latest_five_day) >= five_day_threshold:
+        alerts.append("The latest 5-observation FX move exceeds its historical 95th-percentile absolute move.")
+    return {
+        "spot": float(prices.iloc[-1]),
+        "last_observation": str(prices.index[-1].date()),
+        "annualized_20d_vol_pct": current_vol,
+        "volatility_q33_pct": q33,
+        "volatility_q67_pct": q67,
+        "volatility_q90_pct": q90,
+        "regime": regime,
+        "historical_1d_var95_pct": one_day_var95,
+        "historical_1d_var99_pct": one_day_var99,
+        "historical_5d_var95_pct": five_day_var95,
+        "latest_5d_change_pct": latest_five_day,
+        "historical_5d_abs_move_q95_pct": five_day_threshold,
+        "alerts": alerts,
+        "vix": _last_finite(data["VIX"]),
+        "us_10y_yield_pct": _last_finite(data["US_10Y"]),
+        "broad_usd_index": _last_finite(data["BROAD_USD"]),
+    }
+
+
+def _last_finite(series: pd.Series) -> float | None:
+    values = pd.to_numeric(series, errors="coerce").dropna()
+    return float(values.iloc[-1]) if len(values) else None
+
+
+def _wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    if n == 0:
+        return (float("nan"), float("nan"))
+    p = successes / n
+    denom = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denom
+    margin = z * math.sqrt((p * (1 - p) + z * z / (4 * n)) / n) / denom
+    return center - margin, center + margin
+
+
+def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    prices = data["USD_KRW"].dropna()
+    backtest = walk_forward_backtest(prices)
+    selection = select_model(backtest)
+    intervals = calibrate_intervals(backtest, selection)
+    risk = risk_snapshot(data)
+    forecast_values = forecast_model(selection["selected_model"], prices, HORIZON)
+    q_values = intervals["relative_error_quantile_pct_by_horizon"]
+    future_dates = pd.bdate_range(prices.index[-1] + pd.offsets.BDay(1), periods=HORIZON)
+    forecast_rows = []
+    for i, (date, value, q) in enumerate(zip(future_dates, forecast_values, q_values), start=1):
+        forecast_rows.append({
+            "horizon_observation": i,
+            "date_weekday_estimate": str(date.date()),
+            "forecast_usd_krw": float(value),
+            "lower_80_pct_interval": float(value * (1 - q / 100)),
+            "upper_80_pct_interval": float(value * (1 + q / 100)),
+            "calibrated_relative_error_pct": float(q),
+        })
+    forecast = pd.DataFrame(forecast_rows)
+    forecast.to_csv(output_dir / "forecast_5_observations.csv", index=False)
+    data.to_csv(output_dir / "fred_market_data.csv", index_label="date")
+
+    latest_date = prices.index[-1]
+    age_days = int((pd.Timestamp.now(tz=None).normalize() - latest_date.normalize()).days)
+    freshness = "PASS" if age_days <= 7 else "STALE_WARNING"
+    comparison = selection["holdout_comparison"]
+    holdout_selected = selection["holdout_metrics"].get(selection["selected_model"], {})
+    holdout_baseline = selection["holdout_metrics"].get("random_walk", {})
+    report_data = {
+        "project": "FX Risk Pulse",
+        "source": "Federal Reserve Bank of St. Louis FRED",
+        "series": FRED,
+        "last_observation": str(latest_date.date()),
+        "calendar_age_days": age_days,
+        "freshness": freshness,
+        "observations": int(len(prices)),
+        "backtest": {
+            "selected_model": selection["selected_model"],
+            "selected_model_label": selection["selected_model_label"],
+            "selection_reason": selection["selection_reason"],
+            "validation_origins": selection["validation_origins"],
+            "holdout_origins": selection["holdout_origins"],
+            "validation_candidates": selection["validation_candidates"],
+            "holdout_metrics": selection["holdout_metrics"],
+            "holdout_comparison": comparison,
+        },
+        "intervals": intervals,
+        "risk": risk,
+        "forecast": forecast_rows,
+    }
+    with open(output_dir / "latest_metrics.json", "w", encoding="utf-8") as f:
+        json.dump(report_data, f, ensure_ascii=False, indent=2, allow_nan=False)
+
+    _plot_dashboard(prices, risk, forecast, output_dir / "fx_risk_pulse.png")
+    report = render_report(report_data)
+    (output_dir / "latest_report.md").write_text(report, encoding="utf-8")
+    return report_data
+
+
+def _plot_dashboard(prices: pd.Series, risk: dict[str, Any], forecast: pd.DataFrame, path: Path) -> None:
+    fig, axes = plt.subplots(2, 1, figsize=(12, 8), constrained_layout=True)
+    history = prices.tail(504)
+    axes[0].plot(history.index, history.values, label="USD/KRW historical")
+    dates = pd.to_datetime(forecast["date_weekday_estimate"])
+    axes[0].plot(dates, forecast["forecast_usd_krw"], marker="o", label="5-observation forecast")
+    axes[0].fill_between(
+        dates,
+        forecast["lower_80_pct_interval"].to_numpy(),
+        forecast["upper_80_pct_interval"].to_numpy(),
+        alpha=0.18,
+        label="Calibrated 80% interval",
+    )
+    axes[0].set_title("USD/KRW: historical observations and short-horizon forecast")
+    axes[0].set_ylabel("KRW per USD")
+    axes[0].legend()
+    returns = np.log(prices).diff()
+    vol = returns.rolling(20).std() * np.sqrt(252) * 100
+    axes[1].plot(vol.tail(504).index, vol.tail(504).values, label="20-observation annualized volatility")
+    axes[1].axhline(risk["volatility_q90_pct"], linestyle="--", label="Historical 90th percentile")
+    axes[1].set_title(f"Volatility regime: {risk['regime']}")
+    axes[1].set_ylabel("Annualized volatility (%)")
+    axes[1].legend()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def render_report(r: dict[str, Any]) -> str:
+    risk = r["risk"]
+    bt = r["backtest"]
+    comp = bt["holdout_comparison"]
+    lines = [
+        "# FX Risk Pulse — Automated Market Risk Report",
+        "",
+        f"- Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M UTC')}",
+        f"- Source: FRED ({', '.join(r['series'].values())})",
+        f"- Latest FX observation: {r['last_observation']} ({r['calendar_age_days']} calendar days old; {r['freshness']})",
+        f"- Usable FX observations: {r['observations']:,}",
+        "",
+        "## Executive decision summary",
+        "",
+        f"- USD/KRW reference level: **{risk['spot']:,.2f} KRW/USD**.",
+        f"- Current volatility regime: **{risk['regime']}**; 20-observation annualized realized volatility **{risk['annualized_20d_vol_pct']:.2f}%**.",
+        f"- Selected 5-observation forecasting method: **{bt['selected_model_label']}**.",
+        f"- Selection rule: {bt['selection_reason']}",
+        "- Use this report to prioritize FX exposure review and scenario planning; it is not a trading signal or a hedge instruction.",
+        "",
+        "## Five-observation forecast",
+        "",
+        "| Horizon | Weekday date estimate | USD/KRW point forecast | Calibrated 80% interval |",
+        "|---:|---|---:|---:|",
+    ]
+    for row in r["forecast"]:
+        lines.append(
+            f"| {row['horizon_observation']} | {row['date_weekday_estimate']} | "
+            f"{row['forecast_usd_krw']:,.2f} | {row['lower_80_pct_interval']:,.2f}–{row['upper_80_pct_interval']:,.2f} |"
+        )
+    lines += [
+        "",
+        "Dates are weekday estimates only; the calendar does not apply Korean or U.S. market holidays. Forecasts are conditional estimates, not guaranteed outcomes.",
+        "",
+        "## Out-of-sample model evaluation",
+        "",
+        f"- Chronological validation origins: {bt['validation_origins']}; untouched holdout origins: {bt['holdout_origins']}.",
+        "- Models compete on mean absolute percentage error across the next five observed FX values.",
+        "",
+        "| Model | Holdout path MAPE |",
+        "|---|---:|",
+    ]
+    for name, metrics in bt["holdout_metrics"].items():
+        lines.append(f"| {MODEL_LABELS[name]} | {metrics['mae_pct']:.4f}% |")
+    if comp:
+        lines += [
+            "",
+            f"- Holdout improvement vs random walk: **{comp['mean_improvement_pct']:+.2f}%**.",
+            f"- Block-bootstrap P(selected model beats random walk): **{comp['probability_challenger_better']:.1%}**.",
+            f"- 95% block-bootstrap interval for relative improvement: **{comp['improvement_ci_low_pct']:+.2f}% to {comp['improvement_ci_high_pct']:+.2f}%**.",
+        ]
+    lines += [
+        "",
+        "The model is selected using the earlier validation segment only. The later holdout is not used for model selection. If no challenger clears the evidence gate, the agent deliberately retains the random-walk benchmark.",
+        "",
+        "## Forecast interval audit",
+        "",
+        "| Horizon | Target coverage | Later holdout coverage |",
+        "|---:|---:|---:|",
+    ]
+    for h, coverage in enumerate(r["intervals"]["holdout_coverage_by_horizon"], start=1):
+        lines.append(f"| {h} | 80% | {coverage:.1%} |")
+    lines += [
+        "",
+        "Intervals are calibrated from earlier validation residuals and audited on later chronological origins. Small samples can make realized coverage noisy.",
+        "",
+        "## FX risk dashboard",
+        "",
+        f"- Historical 1-observation 95% VaR: **{risk['historical_1d_var95_pct']:.3f}%**.",
+        f"- Historical 1-observation 99% VaR: **{risk['historical_1d_var99_pct']:.3f}%**.",
+        f"- Historical 5-observation 95% VaR: **{risk['historical_5d_var95_pct']:.3f}%**.",
+        f"- Latest 5-observation FX change: **{risk['latest_5d_change_pct']:+.3f}%**.",
+        f"- Latest VIX: **{risk['vix'] if risk['vix'] is not None else 'N/A'}**; U.S. 10Y yield: **{risk['us_10y_yield_pct'] if risk['us_10y_yield_pct'] is not None else 'N/A'}%**.",
+        "",
+        "### Alerts",
+        "",
+    ]
+    if risk["alerts"]:
+        lines.extend([f"- WARNING: {alert}" for alert in risk["alerts"]])
+    else:
+        lines.append("- No volatility or five-observation move alert triggered under the configured historical thresholds.")
+    lines += [
+        "",
+        "## Data quality and interpretation limits",
+        "",
+        "- FX source: FRED DEXKOUS (KRW per USD); VIXCLS, DGS10 and DTWEXBGS are context series.",
+        "- FRED publishes observations with a delay. A freshness warning is raised when the latest FX observation is more than seven calendar days old.",
+        "- Weekday forecast dates do not account for exchange holidays.",
+        "- VaR is historical and backward-looking; it is not a maximum-loss guarantee.",
+        "- USD/KRW is a single market series. This is a pilot risk-monitoring tool, not a complete corporate treasury system.",
+        "- A model that beats the benchmark historically is not guaranteed to beat it in the future.",
+        "",
+        "## Business use",
+        "",
+        "An importer with upcoming USD payables can use an elevated-volatility alert or a wider forecast interval to trigger an internal exposure review, compare cash-flow scenarios, and escalate the timing of a hedge-policy discussion. An exporter can use the same signals to review the KRW value of expected USD receipts. The agent does not choose a hedge ratio or execute a transaction.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def run(output_dir: str = "output") -> dict[str, Any]:
+    data = fetch_market_data()
+    return create_outputs(data, Path(output_dir))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Automated USD/KRW time-series and FX-risk monitor")
+    parser.add_argument("--output-dir", default="output")
+    args = parser.parse_args()
+    result = run(args.output_dir)
+    print(json.dumps({
+        "latest_observation": result["last_observation"],
+        "observations": result["observations"],
+        "selected_model": result["backtest"]["selected_model"],
+        "risk_regime": result["risk"]["regime"],
+        "forecast": result["forecast"],
+        "freshness": result["freshness"],
+    }, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
