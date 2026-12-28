@@ -37,3 +37,8 @@ Open /market-intelligence or call GET /api/v1/market/intelligence. The CLI write
 - Monthly median prices can be composition-sensitive; minimum monthly count and explicit sample counts reduce but do not eliminate this issue.
 - Only 2024–2026 observations are available, so long-horizon structural breaks cannot be estimated reliably.
 - A rolling one-step backtest does not guarantee three-month forecast accuracy. The dashboard displays the baseline comparison and model selection per series.
+
+
+## Deterministic market-watch agent
+
+After the forecast run, src/timeseries/market_agent.py consumes forecast.json and emits market_watch.json plus market_watch.md. It compares the next-three-month activity forecast with the latest three observed months and the price forecast with the latest observed median. It labels a review signal (activity up/down/flat × price up/down/flat), records the selected models and rolling-origin fold counts, and lists concrete next checks for an analyst. This is a deterministic, grounded rules engine—not an LLM and not a property buy/sell recommender.
