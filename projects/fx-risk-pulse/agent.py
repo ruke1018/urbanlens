@@ -374,7 +374,10 @@ def _wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, fl
 def next_weekday_dates(last_observation: pd.Timestamp, as_of: pd.Timestamp | None = None, horizon: int = HORIZON) -> pd.DatetimeIndex:
     today = (pd.Timestamp.now() if as_of is None else pd.Timestamp(as_of)).normalize()
     anchor = max(pd.Timestamp(last_observation).normalize(), today)
-    return pd.bdate_range(anchor + pd.offsets.BDay(1), periods=horizon)
+    candidates = pd.bdate_range(anchor + pd.offsets.BDay(1), periods=horizon + 10)
+    fixed_market_closures = {(1, 1), (12, 25)}
+    dates = [date for date in candidates if (date.month, date.day) not in fixed_market_closures]
+    return pd.DatetimeIndex(dates[:horizon])
 
 
 def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
@@ -565,7 +568,7 @@ def render_report(r: dict[str, Any]) -> str:
         "",
         "- FX source: ECB reference exchange rates (USD/KRW) delivered by Frankfurter; VIXCLS, DGS10 and DTWEXBGS are optional FRED context series.",
         "- ECB reference rates are published on business days and are not executable intraday quotes. Optional FRED context can be unavailable without blocking the core FX analysis.",
-        "- Weekday forecast dates do not account for exchange holidays.",
+        "- Forecast dates skip fixed New Year's Day and Christmas closures, but do not fully model movable Korean, U.S. or ECB holidays.",
         "- VaR is historical and backward-looking; it is not a maximum-loss guarantee.",
         "- USD/KRW is a single market series. This is a pilot risk-monitoring tool, not a complete corporate treasury system.",
         "- A model that beats the benchmark historically is not guaranteed to beat it in the future.",
