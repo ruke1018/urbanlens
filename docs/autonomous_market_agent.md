@@ -10,7 +10,7 @@ The agent is a closed-loop, deterministic model-selection and monitoring process
 5. Evaluate the resulting policy on later, untouched 3-month outer origins. Compare against seasonal naive.
 6. Use an origin-block bootstrap to estimate the empirical probability that nested-agent MAE beats the baseline, plus a 95% interval for relative MAE improvement.
 7. Calibrate 80% relative-error intervals on earlier origins and audit their empirical coverage on later origins; report Wilson 95% intervals.
-8. Promote a challenger only with clean data, at least 8 outer origins, bootstrap P ≥95%, and a positive 95% improvement interval. Otherwise retain seasonal naive and keep the challenger in shadow mode.
+8. Select a challenger for this report only with clean data, at least 8 outer origins, bootstrap P ≥95%, and a positive 95% improvement interval. Otherwise use seasonal naive. This is a report-level model choice, not production deployment.
 9. Compare the source fingerprint and metrics with the prior run. Publish the report to a persistent GitHub Issue on scheduled/manual runs.
 
 ## What the probabilities mean
