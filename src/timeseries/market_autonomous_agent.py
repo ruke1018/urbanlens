@@ -90,7 +90,7 @@ def bootstrap(rows,seed):
 def audit_source(path):
     if not path.exists(): return {'status':'UNKNOWN','issues':['source_csv_missing']}
     use=lambda c:c in {'deal_id','deal_date','unit_price_manwon_m2','is_price_outlier'}
-    d=pd.read_csv(path,encoding='utf-8-sig',usecols=use,low_memory=False); dt=pd.to_datetime(d.deal_date,errors='coerce'); price=pd.to_numeric(d.unit_price_manwon_m2,errors='coerce')
+    d=pd.read_csv(path,encoding='utf-8-sig',usecols=use,low_memory=False); dt=pd.to_datetime(d.deal_date,format='mixed',errors='coerce'); price=pd.to_numeric(d.unit_price_manwon_m2,errors='coerce')
     n=len(d); bad_dt=int(dt.isna().sum()); bad_p=int((~(price>0)).sum()); dup=int(d.deal_id.duplicated().sum()) if 'deal_id' in d else 0
     latest=dt.max().date().isoformat() if dt.notna().any() else None; age=(datetime.now(timezone.utc).date()-dt.max().date()).days if latest else None
     issues=[]
