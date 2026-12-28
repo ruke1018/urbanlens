@@ -117,12 +117,17 @@ def forecast_model(name: str, train: pd.Series | np.ndarray, horizon: int = HORI
     if name == "autoregressive_ridge":
         if len(returns) < 40:
             return np.repeat(last, horizon)
-        x, y = [], []
-        for t in range(20, len(returns)):
-            x.append(_ar_features(returns[:t]).ravel())
-            y.append(returns[t])
+        target_idx = np.arange(20, len(returns))
+        rolling = pd.Series(returns)
+        std5 = rolling.rolling(5).std().to_numpy()
+        std20 = rolling.rolling(20).std().to_numpy()
+        x = np.column_stack(
+            [returns[target_idx - lag] for lag in (1, 2, 3, 5, 10, 20)]
+            + [std5[target_idx - 1], std20[target_idx - 1]]
+        )
+        y = returns[target_idx]
         model = make_pipeline(StandardScaler(), Ridge(alpha=12.0))
-        model.fit(np.asarray(x), np.asarray(y))
+        model.fit(x, y)
         history = list(returns.astype(float))
         predicted_returns = []
         for _ in range(horizon):
