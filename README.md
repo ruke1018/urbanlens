@@ -151,6 +151,9 @@ A separate workflow analyzes monthly residential transaction activity and median
 - Run `python -m src.timeseries.market_intelligence` to aggregate cleaned transactions, exclude the incomplete latest month, run expanding-window one-step-ahead backtests, compare Fourier Ridge against seasonal naive, and forecast the next three months.
 - API: `GET /api/v1/market/intelligence` (optional `gu_code`, `housing_type`, `metric` filters).
 - Dashboard: `http://127.0.0.1:8000/market-intelligence`.
-- A deterministic market-watch agent consumes the forecast and writes `market_watch.json` and `market_watch.md` with review signals and next checks.
-- Outputs: `forecast.json`, `monthly_panel.csv`, `rolling_backtest.csv`, `market_watch.json`, and `market_watch.md` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
+- The autonomous model-selection agent compares six candidates through nested expanding-window 3-step rolling-origin validation, selects per-series challengers using past-only inner folds, and evaluates the resulting policy on untouched outer folds.
+- It reports origin-block bootstrap P(agent MAE beats seasonal naive), 95% improvement intervals, 80% prediction-interval calibration/audit with Wilson bounds, source-quality/freshness checks, and promotion/hold decisions. Bootstrap P is not the probability a future forecast is correct.
+- Scheduled/manual runs refresh Seoul D1-D10 source data, rebuild the cleaned sales dataset, persist prior state, and publish the latest report to a persistent GitHub Issue. Weekly schedule activates after merge to the default branch.
+- Outputs: `forecast.json`, `monthly_panel.csv`, `rolling_backtest.csv`, `autonomous_agent_report.json`, `autonomous_agent_report.md`, and `agent_nested_backtest.csv` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
+- API: `GET /api/v1/market/autonomous-report` (also available as `/api/v1/market/insights`). Methodology: [docs/autonomous_market_agent.md](docs/autonomous_market_agent.md).
 - Transaction counts proxy observed market activity, not latent demand. Forecasts are exploratory, not investment advice.
