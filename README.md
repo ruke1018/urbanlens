@@ -142,3 +142,18 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000
 docker compose -f docker/docker-compose.yml up --build
 # docker compose -f docker/docker-compose.yml --profile postgis up -d
 ```
+
+
+## Market Time-Series Intelligence
+
+A separate workflow analyzes monthly residential transaction activity and median unit prices by pilot district and housing type. It is unrelated to industrial equipment or sensor data.
+
+- Run `python -m src.timeseries.market_intelligence` to aggregate cleaned transactions, exclude the incomplete latest month, run expanding-window one-step-ahead backtests, compare Fourier Ridge against seasonal naive, and forecast the next three months.
+- API: `GET /api/v1/market/intelligence` (optional `gu_code`, `housing_type`, `metric` filters).
+- Dashboard: `http://127.0.0.1:8000/market-intelligence`.
+- The autonomous model-selection agent compares six candidates through nested expanding-window 3-step rolling-origin validation, selects per-series challengers using past-only inner folds, and evaluates the resulting policy on untouched outer folds.
+- It reports origin-block bootstrap P(agent MAE beats seasonal naive), 95% improvement intervals, 80% prediction-interval calibration/audit with Wilson bounds, source-quality/freshness checks, and report-level model-selection decisions. Bootstrap P is not the probability a future forecast is correct.
+- Scheduled/manual runs force-refresh the official D1 sales feed, download any missing auxiliary D2-D10 inputs, rebuild the cleaned sales dataset, persist prior state, and publish the latest report to a persistent GitHub Issue. Weekly schedule activates after merge to the default branch.
+- Outputs: `forecast.json`, `monthly_panel.csv`, `rolling_backtest.csv`, `autonomous_agent_report.json`, `autonomous_agent_report.md`, and `agent_nested_backtest.csv` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
+- API: `GET /api/v1/market/autonomous-report` (also available as `/api/v1/market/insights`). Methodology: [docs/autonomous_market_agent.md](docs/autonomous_market_agent.md).
+- Transaction counts proxy observed market activity, not latent demand. Forecasts are exploratory, not investment advice.
