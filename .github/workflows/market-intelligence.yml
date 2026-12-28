@@ -25,7 +25,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install "numpy>=1.26" "pandas>=2.2" "scikit-learn>=1.5" "pytest>=8"
       - name: Run market time-series tests
-        run: python -m pytest -q tests/test_market_intelligence.py
+        run: python -m pytest -q tests/test_market_intelligence.py tests/test_market_agent.py
       - name: Execute real-data aggregation, rolling backtest and 3-month forecast
         run: python -m src.timeseries.market_intelligence --output-dir artifacts/market_intelligence
       - name: Run deterministic market-watch agent on grounded forecast output
