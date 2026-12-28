@@ -156,9 +156,16 @@ def calibrate(rows):
 def render(r):
     lines=['# UrbanLens Autonomous Agent Report',f"- Run UTC: {r['metadata']['run_at_utc']}",f"- Data latest transaction: {r['data_quality'].get('latest_transaction_date')} ({r['data_quality'].get('age_days')} days old)",'','## Overall nested backtest','','| Metric | Agent MAE | Seasonal naive MAE | Improvement | Bootstrap P(agent wins) | Status |','|---|---:|---:|---:|---:|---|']
     for m,x in r['aggregate'].items(): lines.append(f"| {m} | {x['agent_mae']:.2f} | {x['baseline_mae']:.2f} | {x['improvement_pct']:+.1f}% | {x.get('bootstrap_probability_agent_beats_baseline_pct','N/A')}% | {x['status']} |")
-    lines += ['','## Model decisions','','| District | Type | Metric | MAE improvement | Bootstrap P | Deployed model | Decision |','|---|---|---|---:|---:|---|---|']
+    lines += ['','## Model decisions','','| District | Type | Metric | MAE improvement | Bootstrap P | Forecast model selected | Report decision |','|---|---|---|---:|---:|---|---|']
     for s in r['series']:
         b=s['nested_backtest']; lines.append(f"| {s['gu_name']} | {s['housing_type']} | {s['metric']} | {b['mae_improvement_pct']:+.1f}% | {b.get('bootstrap_probability_agent_beats_baseline_pct','N/A')}% | {s['forecast_model']} | {s['forecast_decision']} |")
+    forecast_months = [x['month'] for x in r['series'][0]['forecast']] if r['series'] else []
+    lines += ['', '## Three-month forecast', '', '| District | Type | Metric | Selected model | ' + ' | '.join(forecast_months) + ' |',
+              '|---|---|---|---|' + '---:|' * len(forecast_months)]
+    for s in r['series']:
+        values = ' | '.join(f"{x['forecast']:.2f}" for x in s['forecast'])
+        lines.append(f"| {s['gu_name']} | {s['housing_type']} | {s['metric']} | {s['forecast_model']} | {values} |")
+    lines.append(f"Forecast origin: last complete month {r['metadata']['last_complete_month']}. The first forecast month is a full-month estimate, not a remaining-days nowcast.")
     lines += ['','## 80% prediction interval audit','','| Metric / horizon | Calibration n | Audit n | Audit coverage | Wilson 95% CI |','|---|---:|---:|---:|---|']
     for k,v in r['interval_calibration'].items(): lines.append(f"| {k} | {v.get('calibration_n','—')} | {v.get('audit_n','—')} | {v.get('audit_coverage_pct','—')}% | {v.get('audit_coverage_wilson_95','—')} |")
     lines += ['','## Data quality',f"- Status: **{r['data_quality']['status']}**",f"- Rows: {r['data_quality'].get('rows')}",f"- Invalid date rate: {r['data_quality'].get('invalid_date_rate_pct')}%",f"- Invalid price rate: {r['data_quality'].get('invalid_price_rate_pct')}%",f"- Duplicate ID rate: {r['data_quality'].get('duplicate_rate_pct')}%",f"- Issues: {r['data_quality'].get('issues')}",'','## Interpretation', '- Bootstrap P is the resampling probability that nested backtest MAE beats seasonal naive; it is not the probability a future forecast is correct.', '- The 80% interval is calibrated on earlier origins and audited on later origins; Wilson intervals show sampling uncertainty.', '- Selecting a challenger for this report requires at least 8 outer origins, bootstrap P ≥95%, a positive 95% improvement interval, and clean source data. Otherwise the report uses seasonal naive. This is not a production deployment.', '- Transaction count is observed activity, not latent demand. Four-district pilot only; not investment advice.']
