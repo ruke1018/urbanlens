@@ -36,7 +36,7 @@ jobs:
       - name: Refresh D1 sales feed, ensure auxiliary inputs exist, and rebuild cleaned transactions
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
-          python -c "from src.ingestion.download_zero_key import run_all, download_d1_sales; run_all(force=False); download_d1_sales(force=True)"
+          python -c "from src.ingestion.download_zero_key import run_market_data_refresh; run_market_data_refresh(force_auxiliary=False)"
           python -c "from src.quality.dq_checks import run_phase3_dq; result=run_phase3_dq(); print(result)"
       - name: Save refreshed source data cache
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
