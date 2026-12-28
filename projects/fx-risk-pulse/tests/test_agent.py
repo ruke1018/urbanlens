@@ -12,6 +12,7 @@ from agent import (
     forecast_model,
     risk_snapshot,
     select_model,
+    next_weekday_dates,
     walk_forward_backtest,
 )
 
@@ -68,3 +69,11 @@ def test_risk_snapshot_produces_valid_regime_and_var():
     assert result["regime"] in {"LOW", "NORMAL", "ELEVATED", "HIGH"}
     assert result["historical_1d_var95_pct"] > 0
     assert result["historical_5d_var95_pct"] > 0
+
+
+def test_forecast_dates_are_future_weekdays_relative_to_report_date():
+    as_of = pd.Timestamp("2026-12-28")
+    dates = next_weekday_dates(pd.Timestamp("2026-12-24"), as_of=as_of, horizon=5)
+    assert len(dates) == 5
+    assert all(date > as_of for date in dates)
+    assert all(date.weekday() < 5 for date in dates)
