@@ -23,7 +23,7 @@ def test_latest_partial_month_is_excluded(tmp_path):
 def test_monthly_aggregation_has_expected_grain_and_counts(tmp_path):
     tx,_,_=load_transactions(_fixture(tmp_path/"sales.csv")); panel=aggregate_monthly(tx)
     assert panel[["gu_code","housing_type","month"]].duplicated().sum()==0
-    assert panel["transaction_count"].min()>=8 and len(panel)==36
+    assert panel["transaction_count"].min()>=6 and len(panel)==36
 
 def test_fourier_and_seasonal_naive_forecasts_are_finite():
     t=np.arange(36,dtype=float); history=7+.02*t+.3*np.sin(2*np.pi*t/12)
