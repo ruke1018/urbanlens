@@ -25,4 +25,4 @@ def test_autonomous_market_agent_api_requires_a_generated_report():
         assert payload["metadata"]["project"]=="UrbanLens Autonomous Model-Selection Agent"
         assert payload["aggregate"]
         assert payload["interval_calibration"]
-        assert all("promotion_decision" in item and "nested_backtest" in item for item in payload["series"])
+        assert all("forecast_decision" in item and "nested_backtest" in item for item in payload["series"])
