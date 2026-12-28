@@ -46,7 +46,7 @@ def test_data_quality_warning_blocks_challenger_promotion(tmp_path):
     panel,source=fixture(tmp_path); d=pd.read_csv(source); d.loc[0,'deal_date']='bad'; d.loc[1,'deal_id']=d.loc[2,'deal_id']; d.to_csv(source,index=False)
     r=run_agent(panel,source,tmp_path/'out')
     assert r['data_quality']['status']=='WARN'
-    assert all(x['promotion_decision']=='SHADOW_MODE' and x['deployed_model']=='SEASONAL_NAIVE' for x in r['series'])
+    assert all(x['forecast_decision']=='KEEP_SEASONAL_NAIVE' and x['forecast_model']=='SEASONAL_NAIVE' for x in r['series'])
 
 def test_duplicate_panel_grain_is_rejected(tmp_path):
     panel,source=fixture(tmp_path); d=pd.read_csv(panel); d=pd.concat([d,d.iloc[[0]]]); d.to_csv(panel,index=False)
