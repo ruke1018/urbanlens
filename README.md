@@ -151,5 +151,6 @@ A separate workflow analyzes monthly residential transaction activity and median
 - Run `python -m src.timeseries.market_intelligence` to aggregate cleaned transactions, exclude the incomplete latest month, run expanding-window one-step-ahead backtests, compare Fourier Ridge against seasonal naive, and forecast the next three months.
 - API: `GET /api/v1/market/intelligence` (optional `gu_code`, `housing_type`, `metric` filters).
 - Dashboard: `http://127.0.0.1:8000/market-intelligence`.
-- Outputs: `forecast.json`, `monthly_panel.csv`, and `rolling_backtest.csv` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
+- A deterministic market-watch agent consumes the forecast and writes `market_watch.json` and `market_watch.md` with review signals and next checks.
+- Outputs: `forecast.json`, `monthly_panel.csv`, `rolling_backtest.csv`, `market_watch.json`, and `market_watch.md` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
 - Transaction counts proxy observed market activity, not latent demand. Forecasts are exploratory, not investment advice.
