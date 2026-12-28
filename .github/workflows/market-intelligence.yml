@@ -30,6 +30,8 @@ jobs:
         run: python -m src.timeseries.market_intelligence --output-dir artifacts/market_intelligence
       - name: Run deterministic market-watch agent on grounded forecast output
         run: python -m src.timeseries.market_agent --report artifacts/market_intelligence/forecast.json --output-dir artifacts/market_intelligence
+      - name: Run deterministic market-watch agent on grounded forecast output
+        run: python -m src.timeseries.market_agent --report artifacts/market_intelligence/forecast.json --output-dir artifacts/market_intelligence
       - name: Upload reproducible market intelligence outputs
         uses: actions/upload-artifact@v4
         with:
@@ -38,6 +40,8 @@ jobs:
             artifacts/market_intelligence/forecast.json
             artifacts/market_intelligence/monthly_panel.csv
             artifacts/market_intelligence/rolling_backtest.csv
+            artifacts/market_intelligence/market_watch.json
+            artifacts/market_intelligence/market_watch.md
             artifacts/market_intelligence/market_watch.json
             artifacts/market_intelligence/market_watch.md
           if-no-files-found: error
