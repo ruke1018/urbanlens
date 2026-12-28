@@ -1,4 +1,4 @@
-name: UrbanLens Market Time-Series Intelligence
+name: UrbanLens Autonomous Market Agent
 on:
   pull_request:
     branches: [main]
@@ -9,10 +9,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  issues: write
 jobs:
-  market-timeseries:
+  market-agent:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,24 +21,88 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install only the time-series runtime dependencies
+      - name: Restore cached source data
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: urbanlens-raw-${{ runner.os }-${{ github.run_id }
+          restore-keys: |
+            urbanlens-raw-${{ runner.os }-
+      - name: Install ingestion, quality, model and test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install "numpy>=1.26" "pandas>=2.2" "scikit-learn>=1.5" "pytest>=8"
-      - name: Run market time-series tests
-        run: python -m pytest -q tests/test_market_intelligence.py tests/test_market_agent.py
-      - name: Execute real-data aggregation, rolling backtest and 3-month forecast
+          pip install "numpy>=1.26,<2" "pandas>=2.2" "scikit-learn>=1.5" "pytest>=8" "geopandas>=1.0" "shapely>=2.0" "pyproj>=3.6" "requests>=2.32" "h3>=4.0"
+      - name: Refresh official Seoul data and rebuild cleaned transaction dataset
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          python -c "from src.ingestion.download_zero_key import run_all, download_d1_sales; run_all(force=False); download_d1_sales(force=True)"
+          python -c "from src.quality.dq_checks import run_phase3_dq; result=run_phase3_dq(); print(result)"
+      - name: Save refreshed source data cache
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw
+          key: urbanlens-raw-${{ runner.os }-${{ github.run_id }
+      - name: Restore previous agent state
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/market_intelligence/agent_state.json
+          key: urbanlens-agent-state-${{ runner.os }-${{ github.run_id }
+          restore-keys: |
+            urbanlens-agent-state-${{ runner.os }-
+      - name: Test time-series and autonomous agent
+        run: python -m pytest -q tests/test_market_intelligence.py tests/test_market_agent.py tests/test_market_autonomous_agent.py
+      - name: Build complete-month market panel and baseline report
         run: python -m src.timeseries.market_intelligence --output-dir artifacts/market_intelligence
-      - name: Run deterministic market-watch agent on grounded forecast output
-        run: python -m src.timeseries.market_agent --report artifacts/market_intelligence/forecast.json --output-dir artifacts/market_intelligence
-      - name: Upload reproducible market intelligence outputs
+      - name: Run nested model-selection, bootstrap and interval-calibration agent
+        run: python -m src.timeseries.market_autonomous_agent --panel artifacts/market_intelligence/monthly_panel.csv --source data/processed/sales_clean_pilot.csv --output-dir artifacts/market_intelligence --state artifacts/market_intelligence/agent_state.json
+      - name: Save agent state for the next scheduled run
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache/save@v4
+        with:
+          path: artifacts/market_intelligence/agent_state.json
+          key: urbanlens-agent-state-${{ runner.os }-${{ github.run_id }
+      - name: Upload auditable agent report and model diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: urbanlens-market-timeseries
+          name: urbanlens-autonomous-market-agent
           path: |
             artifacts/market_intelligence/forecast.json
             artifacts/market_intelligence/monthly_panel.csv
             artifacts/market_intelligence/rolling_backtest.csv
-            artifacts/market_intelligence/market_watch.json
-            artifacts/market_intelligence/market_watch.md
+            artifacts/market_intelligence/autonomous_agent_report.json
+            artifacts/market_intelligence/autonomous_agent_report.md
+            artifacts/market_intelligence/agent_nested_backtest.csv
+            artifacts/market_intelligence/agent_state.json
           if-no-files-found: error
+      - name: Publish latest report to persistent GitHub Issue
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('artifacts/market_intelligence/autonomous_agent_report.md', 'utf8');
+            const runUrl = context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId;
+            const body = report + '\n\n---\nAutomated run: ' + runUrl;
+            const title = '[UrbanLens] Autonomous Market Agent Report';
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100
+            });
+            const existing = issues.find(x => !x.pull_request && x.title === title);
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body
+              });
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number,
+                body: '## New automated run\n\n' + body
+              });
+              core.info('Updated report issue #' + existing.number);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo, title, body
+              });
+              core.info('Created report issue #' + created.data.number);
+            }
