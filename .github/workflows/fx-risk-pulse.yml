@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: fx-risk-pulse-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   run-agent:
