@@ -59,7 +59,7 @@ def ensure_dirs() -> None:
 
 
 def _fetch_seoul_sheet_bytes(oa_id: str, extra: dict[str, str] | None = None, timeout: int = 90) -> bytes:
-    rs = requests.post(
+    rs = SESSION.post(
         SEOUL_SHEET_VIEW,
         data={"infId": oa_id, "infSeq": "1", "srvType": "S"},
         headers=HTTP_HEADERS,
@@ -70,7 +70,7 @@ def _fetch_seoul_sheet_bytes(oa_id: str, extra: dict[str, str] | None = None, ti
     params = dict(re.findall(r'name="([^"]+)"[^>]*value="([^"]*)"', m_form.group(0))) if m_form else {}
     if extra:
         params.update(extra)
-    resp = requests.post(SEOUL_SHEET_CSV, data=params, headers=HTTP_HEADERS, timeout=timeout)
+    resp = SESSION.post(SEOUL_SHEET_CSV, data=params, headers=HTTP_HEADERS, timeout=timeout)
     resp.raise_for_status()
     if resp.content[:15].lstrip().startswith(b"<"):
         raise RuntimeError(f"Unexpected HTML response when downloading sheet {oa_id}")
@@ -466,6 +466,23 @@ def run_all(force: bool = False) -> None:
     download_d9_boundaries(force=force)
     download_d10_osm(force=force)
     print("\n[DONE] All D1-D10 Zero-Key datasets downloaded and cached.")
+
+
+
+def run_market_data_refresh(force_auxiliary: bool = False) -> None:
+    """Refresh D1 sales once; reuse or refresh auxiliary D2-D10 inputs as requested."""
+    ensure_dirs()
+    download_d2_rent(force=force_auxiliary)
+    download_d3_apt_info(force=force_auxiliary)
+    download_d4_land_price(force=force_auxiliary)
+    download_d5_subway(force=force_auxiliary)
+    download_d6_commercial(force=force_auxiliary)
+    download_d7_living_pop(force=force_auxiliary)
+    download_d8_flood(force=force_auxiliary)
+    download_d9_boundaries(force=force_auxiliary)
+    download_d10_osm(force=force_auxiliary)
+    download_d1_sales(force=True)
+    print("\\n[DONE] Refreshed D1 sales once and verified auxiliary D2-D10 inputs.")
 
 
 if __name__ == "__main__":
