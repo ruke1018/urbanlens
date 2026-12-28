@@ -26,9 +26,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/raw
-          key: urbanlens-raw-${{ runner.os }-${{ github.run_id }
+          key: urbanlens-raw-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            urbanlens-raw-${{ runner.os }-
+            urbanlens-raw-${{ runner.os }}-
       - name: Install ingestion, quality, model and test dependencies
         run: |
           python -m pip install --upgrade pip
@@ -43,15 +43,15 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/raw
-          key: urbanlens-raw-${{ runner.os }-${{ github.run_id }
+          key: urbanlens-raw-${{ runner.os }}-${{ github.run_id }}
       - name: Restore previous agent state
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: actions/cache/restore@v4
         with:
           path: artifacts/market_intelligence/agent_state.json
-          key: urbanlens-agent-state-${{ runner.os }-${{ github.run_id }
+          key: urbanlens-agent-state-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            urbanlens-agent-state-${{ runner.os }-
+            urbanlens-agent-state-${{ runner.os }}-
       - name: Test time-series and autonomous agent
         run: python -m pytest -q tests/test_market_intelligence.py tests/test_market_agent.py tests/test_market_autonomous_agent.py
       - name: Build complete-month market panel and baseline report
@@ -63,7 +63,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: artifacts/market_intelligence/agent_state.json
-          key: urbanlens-agent-state-${{ runner.os }-${{ github.run_id }
+          key: urbanlens-agent-state-${{ runner.os }}-${{ github.run_id }}
       - name: Upload auditable agent report and model diagnostics
         uses: actions/upload-artifact@v4
         with:
