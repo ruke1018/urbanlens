@@ -120,12 +120,14 @@ def _backtest(raw_values:np.ndarray,metric:str,months:list[pd.Timestamp])->tuple
         history=scaled[:t]; model_scaled=_fourier_forecast_scaled(history,1)
         naive_scaled=_seasonal_naive_scaled(history,1)
         naive_value=float(_from_model_scale(naive_scaled,metric)[0])
-        model_value=float(_from_model_scale(model_scaled,metric)[0]) if model_scaled is not None else naive_value
-        actuals.append(float(actual)); model_preds.append(model_value); naive_preds.append(naive_value)
+        model_value=float(_from_model_scale(model_scaled,metric)[0]) if model_scaled is not None else None
+        if model_value is not None:
+            actuals.append(float(actual)); model_preds.append(model_value); naive_preds.append(naive_value)
         rows.append({"month":months[t].strftime("%Y-%m"),"actual":round(float(actual),4),
-                     "fourier_ridge":round(model_value,4),"seasonal_naive":round(naive_value,4)})
+                     "fourier_ridge":round(model_value,4) if model_value is not None else None,
+                     "seasonal_naive":round(naive_value,4),"fourier_available":model_value is not None})
     mm=_metrics(actuals,model_preds); nm=_metrics(actuals,naive_preds)
-    selected="FOURIER_RIDGE" if mm["mae"] is not None and nm["mae"] is not None and mm["mae"]<=nm["mae"] else "SEASONAL_NAIVE"
+    selected="FOURIER_RIDGE" if mm["n"]>0 and nm["mae"] is not None and mm["mae"]<=nm["mae"] else "SEASONAL_NAIVE"
     return {"selected_model":selected,"fourier_ridge":mm,"seasonal_naive":nm},rows
 
 def _forecast(raw_values:np.ndarray,metric:str,horizon:int,selected_model:str)->tuple[list[float],list[float]]:
@@ -164,6 +166,8 @@ def _aggregate_backtest(series:list[dict[str,Any]],metric:str)->dict[str,Any]:
     subset=[s for s in series if s["metric"]==metric]; actual=[]; model=[]; naive=[]
     for s in subset:
         for row in s.get("_fold_rows",[]):
+            if row.get("fourier_ridge") is None:
+                continue
             actual.append(float(row["actual"])); model.append(float(row["fourier_ridge"])); naive.append(float(row["seasonal_naive"]))
     return {"series_count":len(subset),"fourier_ridge":_metrics(actual,model),"seasonal_naive":_metrics(actual,naive)}
 
