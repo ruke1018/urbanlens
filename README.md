@@ -153,7 +153,7 @@ A separate workflow analyzes monthly residential transaction activity and median
 - Dashboard: `http://127.0.0.1:8000/market-intelligence`.
 - The autonomous model-selection agent compares six candidates through nested expanding-window 3-step rolling-origin validation, selects per-series challengers using past-only inner folds, and evaluates the resulting policy on untouched outer folds.
 - It reports origin-block bootstrap P(agent MAE beats seasonal naive), 95% improvement intervals, 80% prediction-interval calibration/audit with Wilson bounds, source-quality/freshness checks, and promotion/hold decisions. Bootstrap P is not the probability a future forecast is correct.
-- Scheduled/manual runs refresh Seoul D1-D10 source data, rebuild the cleaned sales dataset, persist prior state, and publish the latest report to a persistent GitHub Issue. Weekly schedule activates after merge to the default branch.
+- Scheduled/manual runs force-refresh the official D1 sales feed, download any missing auxiliary D2-D10 inputs, rebuild the cleaned sales dataset, persist prior state, and publish the latest report to a persistent GitHub Issue. Weekly schedule activates after merge to the default branch.
 - Outputs: `forecast.json`, `monthly_panel.csv`, `rolling_backtest.csv`, `autonomous_agent_report.json`, `autonomous_agent_report.md`, and `agent_nested_backtest.csv` under `artifacts/market_intelligence/`; GitHub Actions publishes them as a workflow artifact.
 - API: `GET /api/v1/market/autonomous-report` (also available as `/api/v1/market/insights`). Methodology: [docs/autonomous_market_agent.md](docs/autonomous_market_agent.md).
 - Transaction counts proxy observed market activity, not latent demand. Forecasts are exploratory, not investment advice.
