@@ -37,7 +37,24 @@ BACKTEST_LOOKBACK = 1260
 ORIGIN_STEP = 5
 
 
-def fetch_fred_series(series_id: str, timeout: int = 60) -> pd.Series:
+def fetch_ecb_usd_krw(start_date: str = "2010-01-01") -> pd.Series:
+    end_date = pd.Timestamp.now().date().isoformat()
+    url = f"https://api.frankfurter.dev/v1/{start_date}..{end_date}?from=USD&to=KRW"
+    response = requests.get(url, timeout=(10, 45), headers={"User-Agent": "FX-Risk-Pulse/1.0"})
+    response.raise_for_status()
+    payload = response.json()
+    rates = payload.get("rates", {})
+    values = {
+        pd.Timestamp(date): float(value["KRW"])
+        for date, value in rates.items()
+        if isinstance(value, dict) and value.get("KRW") is not None
+    }
+    if not values:
+        raise ValueError("ECB/Frankfurter returned no USD/KRW observations")
+    return pd.Series(values, name="USD_KRW", dtype=float).sort_index()
+
+
+def fetch_fred_series(series_id: str, timeout: tuple[int, int] = (10, 20)) -> pd.Series:
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
     response = requests.get(url, timeout=timeout, headers={"User-Agent": "FX-Risk-Pulse/1.0"})
     response.raise_for_status()
@@ -54,11 +71,17 @@ def fetch_fred_series(series_id: str, timeout: int = 60) -> pd.Series:
 
 
 def fetch_market_data() -> pd.DataFrame:
-    parts = []
+    parts = [fetch_ecb_usd_krw()]
+    source_warnings = []
     for name, series_id in FRED.items():
-        series = fetch_fred_series(series_id)
-        series.name = name
-        parts.append(series)
+        try:
+            series = fetch_fred_series(series_id)
+            series.name = name
+            parts.append(series)
+        except Exception as exc:
+            source_warnings.append(f"Optional FRED context {series_id} unavailable: {type(exc).__name__}: {exc}")
+            print(f"[WARN] Optional FRED context {series_id} unavailable: {exc}")
+            parts.append(pd.Series(dtype=float, name=name))
     frame = pd.concat(parts, axis=1).sort_index()
     frame = frame[~frame.index.duplicated(keep="last")]
     frame["USD_KRW"] = pd.to_numeric(frame["USD_KRW"], errors="coerce")
@@ -67,9 +90,10 @@ def fetch_market_data() -> pd.DataFrame:
     for col in ("VIX", "US_10Y", "BROAD_USD"):
         frame[col] = pd.to_numeric(frame[col], errors="coerce").ffill()
     if len(frame) < MIN_TRAIN + HORIZON + 100:
-        raise ValueError(f"Insufficient usable FX observations: {len(frame)}")
+        raise ValueError(f"Insufficient usable ECB FX observations: {len(frame)}")
     if not frame.index.is_monotonic_increasing or frame.index.has_duplicates:
         raise ValueError("FX date index is not strictly ordered and unique")
+    frame.attrs["source_warnings"] = source_warnings
     return frame
 
 
@@ -373,8 +397,9 @@ def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
     holdout_baseline = selection["holdout_metrics"].get("random_walk", {})
     report_data = {
         "project": "FX Risk Pulse",
-        "source": "Federal Reserve Bank of St. Louis FRED",
+        "source": "ECB reference exchange rates via Frankfurter API; optional macro context from FRED",
         "series": FRED,
+        "source_warnings": data.attrs.get("source_warnings", []),
         "last_observation": str(latest_date.date()),
         "calendar_age_days": age_days,
         "freshness": freshness,
@@ -437,7 +462,7 @@ def render_report(r: dict[str, Any]) -> str:
         "# FX Risk Pulse — Automated Market Risk Report",
         "",
         f"- Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M UTC')}",
-        f"- Source: FRED ({', '.join(r['series'].values())})",
+        f"- FX source: ECB reference rates via Frankfurter API (USD/KRW); optional FRED context: {', '.join(r['series'].values())}",
         f"- Latest FX observation: {r['last_observation']} ({r['calendar_age_days']} calendar days old; {r['freshness']})",
         f"- Usable FX observations: {r['observations']:,}",
         "",
@@ -514,13 +539,14 @@ def render_report(r: dict[str, Any]) -> str:
         "",
         "## Data quality and interpretation limits",
         "",
-        "- FX source: FRED DEXKOUS (KRW per USD); VIXCLS, DGS10 and DTWEXBGS are context series.",
-        "- FRED publishes observations with a delay. A freshness warning is raised when the latest FX observation is more than seven calendar days old.",
+        "- FX source: ECB reference exchange rates (USD/KRW) delivered by Frankfurter; VIXCLS, DGS10 and DTWEXBGS are optional FRED context series.",
+        "- ECB reference rates are published on business days and are not executable intraday quotes. Optional FRED context can be unavailable without blocking the core FX analysis.",
         "- Weekday forecast dates do not account for exchange holidays.",
         "- VaR is historical and backward-looking; it is not a maximum-loss guarantee.",
         "- USD/KRW is a single market series. This is a pilot risk-monitoring tool, not a complete corporate treasury system.",
         "- A model that beats the benchmark historically is not guaranteed to beat it in the future.",
         "",
+        *("### Optional source warnings", "", *[f"- {warning}" for warning in r.get("source_warnings", [])], "") if r.get("source_warnings") else "",
         "## Business use",
         "",
         "An importer with upcoming USD payables can use an elevated-volatility alert or a wider forecast interval to trigger an internal exposure review, compare cash-flow scenarios, and escalate the timing of a hedge-policy discussion. An exporter can use the same signals to review the KRW value of expected USD receipts. The agent does not choose a hedge ratio or execute a transaction.",
