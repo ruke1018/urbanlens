@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ app.add_middleware(
 @app.middleware("http")
 async def disable_browser_cache_for_ui(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static/"):
+    if request.url.path == "/" or request.url.path.startswith("/static/") or request.url.path == "/market-intelligence":
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
     return response
@@ -152,6 +153,45 @@ def api_model_monitoring() -> dict[str, Any]:
         "calibration": report["conformal_calibration_2026"],
         "disclaimer": "Historical stored report only; no new training or live prediction.",
     }
+
+
+@lru_cache(maxsize=1)
+def _load_market_intelligence_report() -> dict[str, Any]:
+    """Load the reproducible report, building it once on first request if absent."""
+    import json
+
+    report_path = Path(__file__).resolve().parents[1] / "artifacts" / "market_intelligence" / "forecast.json"
+    if report_path.is_file():
+        return json.loads(report_path.read_text(encoding="utf-8"))
+    from src.timeseries.market_intelligence import generate_report
+
+    return generate_report()
+
+
+@app.get("/api/v1/market/intelligence")
+def api_market_intelligence(
+    gu_code: str | None = Query(default=None),
+    housing_type: str | None = Query(default=None),
+    metric: str | None = Query(default=None, pattern="^(transaction_count|median_unit_price)$"),
+) -> dict[str, Any]:
+    report = _load_market_intelligence_report()
+    series = report["series"]
+    if gu_code:
+        series = [item for item in series if item["gu_code"] == gu_code]
+    if housing_type:
+        series = [item for item in series if item["housing_type"] == housing_type]
+    if metric:
+        series = [item for item in series if item["metric"] == metric]
+    return {
+        "metadata": report["metadata"],
+        "backtest_summary": report["backtest_summary"],
+        "series": series,
+    }
+
+
+@app.get("/market-intelligence")
+def serve_market_intelligence() -> FileResponse:
+    return FileResponse(str(APP_DIR / "market_intelligence.html"))
 
 
 @app.get("/prediction-map")
