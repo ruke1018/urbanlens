@@ -4,11 +4,11 @@
 FRED의 USD/KRW 및 글로벌 금융시장 지표를 자동 수집하고, 단기 환율 예측·변동성 국면·역사적 VaR를 계산해 기업의 환노출 검토 우선순위를 지원하는 재현 가능한 분석 시스템입니다.
 
 ## 데이터
-- `DEXKOUS`: USD/KRW (KRW per USD)
-- `VIXCLS`: CBOE VIX
-- `DGS10`: 미국 10년 국채 수익률
-- `DTWEXBGS`: 미국 광의 달러지수
-- 출처: Federal Reserve Bank of St. Louis FRED, API key 불필요 CSV endpoint
+- USD/KRW: ECB reference exchange rates via Frankfurter API (API key 불필요)
+- `VIXCLS`: CBOE VIX (FRED, optional context)
+- `DGS10`: 미국 10년 국채 수익률 (FRED, optional context)
+- `DTWEXBGS`: 미국 광의 달러지수 (FRED, optional context)
+- FX 핵심 데이터는 ECB reference rates를 사용하며, FRED macro context가 응답하지 않아도 핵심 분석은 계속 진행
 
 ## 분석 흐름
 1. 매일 데이터 수집 및 날짜·결측·중복·양수 가격 검사
