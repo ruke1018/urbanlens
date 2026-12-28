@@ -131,12 +131,12 @@ def run_series(g,calendar,metric,seed,dq_ok):
             if np.isfinite(y[t+h]): rows.append({'origin':months[t],'target_month':months[t+h],'horizon':h+1,'actual':float(y[t+h]),'agent_prediction':float(p[h]),'baseline_prediction':float(base[h]),'selected_model':chosen})
     if not rows: return None,[]
     a=np.mean([abs(r['actual']-r['agent_prediction']) for r in rows]); b=np.mean([abs(r['actual']-r['baseline_prediction']) for r in rows]); boot=bootstrap(rows,seed); ci=boot.get('improvement_ci_95_pct'); prob=boot.get('bootstrap_probability_agent_beats_baseline_pct'); n=boot['origin_count']
-    decision='PROMOTE_CHALLENGER' if dq_ok and n>=8 and prob is not None and prob>=95 and ci and ci[0]>0 else 'SHADOW_MODE'
-    final,score=select(cache,len(y)); deployed=final if decision=='PROMOTE_CHALLENGER' else 'SEASONAL_NAIVE'; fc=predict(y,metric,deployed)
-    forecast=[{'month':(pd.Timestamp(months[-1])+pd.offsets.MonthBegin(i+1)).strftime('%Y-%m'),'horizon':i+1,'model':deployed,'forecast':round(float(v),2)} for i,v in enumerate(fc)]
+    decision='SELECT_CHALLENGER' if dq_ok and n>=8 and prob is not None and prob>=95 and ci and ci[0]>0 else 'KEEP_SEASONAL_NAIVE'
+    final,score=select(cache,len(y)); selected=final if decision=='SELECT_CHALLENGER' else 'SEASONAL_NAIVE'; fc=predict(y,metric,selected)
+    forecast=[{'month':(pd.Timestamp(months[-1])+pd.offsets.MonthBegin(i+1)).strftime('%Y-%m'),'horizon':i+1,'model':selected,'forecast':round(float(v),2)} for i,v in enumerate(fc)]
     result={'gu_code':str(key.gu_code),'gu_name':str(key.gu_name),'housing_type':str(key.housing_type),'metric':metric,
       'nested_backtest':{'n_predictions':len(rows),'agent_mae':round(float(a),4),'seasonal_naive_mae':round(float(b),4),'mae_improvement_pct':round(float((1-a/b)*100 if b else 0),2),**boot},
-      'promotion_decision':decision,'final_candidate_from_inner_cv':final,'candidate_scores':score,'deployed_model':deployed,'forecast':forecast}
+      'forecast_decision':decision,'final_candidate_from_inner_cv':final,'candidate_scores':score,'forecast_model':selected,'forecast':forecast}
     for r in rows: r.update({'gu_code':result['gu_code'],'gu_name':result['gu_name'],'housing_type':result['housing_type'],'metric':metric})
     return result,rows
 
@@ -158,10 +158,10 @@ def render(r):
     for m,x in r['aggregate'].items(): lines.append(f"| {m} | {x['agent_mae']:.2f} | {x['baseline_mae']:.2f} | {x['improvement_pct']:+.1f}% | {x.get('bootstrap_probability_agent_beats_baseline_pct','N/A')}% | {x['status']} |")
     lines += ['','## Model decisions','','| District | Type | Metric | MAE improvement | Bootstrap P | Deployed model | Decision |','|---|---|---|---:|---:|---|---|']
     for s in r['series']:
-        b=s['nested_backtest']; lines.append(f"| {s['gu_name']} | {s['housing_type']} | {s['metric']} | {b['mae_improvement_pct']:+.1f}% | {b.get('bootstrap_probability_agent_beats_baseline_pct','N/A')}% | {s['deployed_model']} | {s['promotion_decision']} |")
+        b=s['nested_backtest']; lines.append(f"| {s['gu_name']} | {s['housing_type']} | {s['metric']} | {b['mae_improvement_pct']:+.1f}% | {b.get('bootstrap_probability_agent_beats_baseline_pct','N/A')}% | {s['forecast_model']} | {s['forecast_decision']} |")
     lines += ['','## 80% prediction interval audit','','| Metric / horizon | Calibration n | Audit n | Audit coverage | Wilson 95% CI |','|---|---:|---:|---:|---|']
     for k,v in r['interval_calibration'].items(): lines.append(f"| {k} | {v.get('calibration_n','—')} | {v.get('audit_n','—')} | {v.get('audit_coverage_pct','—')}% | {v.get('audit_coverage_wilson_95','—')} |")
-    lines += ['','## Data quality',f"- Status: **{r['data_quality']['status']}**",f"- Rows: {r['data_quality'].get('rows')}",f"- Invalid date rate: {r['data_quality'].get('invalid_date_rate_pct')}%",f"- Invalid price rate: {r['data_quality'].get('invalid_price_rate_pct')}%",f"- Duplicate ID rate: {r['data_quality'].get('duplicate_rate_pct')}%",f"- Issues: {r['data_quality'].get('issues')}",'','## Interpretation', '- Bootstrap P is the resampling probability that nested backtest MAE beats seasonal naive; it is not the probability a future forecast is correct.', '- The 80% interval is calibrated on earlier origins and audited on later origins; Wilson intervals show sampling uncertainty.', '- Challenger promotion requires at least 8 outer origins, bootstrap P ≥95%, a positive 95% improvement interval, and clean source data. Otherwise the agent uses seasonal naive for this report and leaves the challenger in shadow mode.', '- Transaction count is observed activity, not latent demand. Four-district pilot only; not investment advice.']
+    lines += ['','## Data quality',f"- Status: **{r['data_quality']['status']}**",f"- Rows: {r['data_quality'].get('rows')}",f"- Invalid date rate: {r['data_quality'].get('invalid_date_rate_pct')}%",f"- Invalid price rate: {r['data_quality'].get('invalid_price_rate_pct')}%",f"- Duplicate ID rate: {r['data_quality'].get('duplicate_rate_pct')}%",f"- Issues: {r['data_quality'].get('issues')}",'','## Interpretation', '- Bootstrap P is the resampling probability that nested backtest MAE beats seasonal naive; it is not the probability a future forecast is correct.', '- The 80% interval is calibrated on earlier origins and audited on later origins; Wilson intervals show sampling uncertainty.', '- Selecting a challenger for this report requires at least 8 outer origins, bootstrap P ≥95%, a positive 95% improvement interval, and clean source data. Otherwise the report uses seasonal naive. This is not a production deployment.', '- Transaction count is observed activity, not latent demand. Four-district pilot only; not investment advice.']
     if r.get('previous_run'):
         p=r['previous_run']; lines += ['','## Change since previous run',f"- New source snapshot: {p.get('new_source_snapshot')}",f"- Previous run: {p.get('previous_run_at')}",f"- Metric deltas: {p.get('metric_deltas_vs_previous_run')}"]
     return '\n'.join(lines)+'\n'
@@ -203,5 +203,5 @@ def run_agent(panel_path=PANEL,source_path=SOURCE,output_dir=OUT,state_path=None
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--panel',type=Path,default=PANEL); p.add_argument('--source',type=Path,default=SOURCE); p.add_argument('--output-dir',type=Path,default=OUT); p.add_argument('--state',type=Path); a=p.parse_args()
     r=run_agent(a.panel,a.source,a.output_dir,a.state)
-    print(json.dumps({'metadata':r['metadata'],'data_quality':r['data_quality'],'aggregate':r['aggregate'],'interval_calibration':r['interval_calibration'],'decisions':[{'district':s['gu_name'],'type':s['housing_type'],'metric':s['metric'],'model':s['deployed_model'],'decision':s['promotion_decision']} for s in r['series']]},ensure_ascii=False,indent=2))
+    print(json.dumps({'metadata':r['metadata'],'data_quality':r['data_quality'],'aggregate':r['aggregate'],'interval_calibration':r['interval_calibration'],'decisions':[{'district':s['gu_name'],'type':s['housing_type'],'metric':s['metric'],'model':s['forecast_model'],'decision':s['forecast_decision']} for s in r['series']]},ensure_ascii=False,indent=2))
 if __name__=='__main__': main()
