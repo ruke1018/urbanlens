@@ -232,7 +232,7 @@ def select_model(backtest: dict[str, Any]) -> dict[str, Any]:
         }
     selected_records = holdout.get(selected, [])
     baseline_records = holdout.get("random_walk", [])
-    if selected_records and baseline_records:
+    if selected != "random_walk" and selected_records and baseline_records:
         selected_errors = np.asarray([r["path_mae_pct"] for r in selected_records])
         baseline_errors = np.asarray([r["path_mae_pct"] for r in baseline_records])
         holdout_comparison = _paired_block_bootstrap(baseline_errors, selected_errors)
