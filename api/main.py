@@ -194,12 +194,21 @@ def serve_market_intelligence() -> FileResponse:
     return FileResponse(str(APP_DIR / "market_intelligence.html"))
 
 
-@app.get("/api/v1/market/insights")
-def api_market_insights() -> dict[str, Any]:
-    """Return deterministic review signals grounded in the latest forecast report."""
-    from src.timeseries.market_agent import build_market_watch
+@lru_cache(maxsize=1)
+def _load_autonomous_market_report() -> dict[str, Any]:
+    import json
 
-    return build_market_watch(_load_market_intelligence_report())
+    path = Path(__file__).resolve().parents[1] / "artifacts" / "market_intelligence" / "autonomous_agent_report.json"
+    if not path.is_file():
+        raise HTTPException(status_code=503, detail="Autonomous market-agent report is not available yet")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/v1/market/insights")
+@app.get("/api/v1/market/autonomous-report")
+def api_market_insights() -> dict[str, Any]:
+    """Expose nested backtest, model-promotion decisions and calibrated interval audits."""
+    return _load_autonomous_market_report()
 
 
 @app.get("/prediction-map")
