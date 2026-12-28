@@ -1,0 +1,43 @@
+name: UrbanLens Market Time-Series Intelligence
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 2 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  market-timeseries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build DuckDB mart required by the API service
+        run: python -m src.ingestion.build_mart
+      - name: Run market time-series tests
+        run: python -m pytest -q tests/test_market_intelligence.py
+      - name: Execute real-data aggregation, rolling backtest and 3-month forecast
+        run: python -m src.timeseries.market_intelligence --output-dir artifacts/market_intelligence
+      - name: Run API and dashboard integration tests
+        run: python -m pytest -q tests/test_market_intelligence_api.py
+      - name: Upload reproducible market intelligence outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: urbanlens-market-timeseries
+          path: |
+            artifacts/market_intelligence/forecast.json
+            artifacts/market_intelligence/monthly_panel.csv
+            artifacts/market_intelligence/rolling_backtest.csv
+          if-no-files-found: error
