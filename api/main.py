@@ -194,6 +194,14 @@ def serve_market_intelligence() -> FileResponse:
     return FileResponse(str(APP_DIR / "market_intelligence.html"))
 
 
+@app.get("/api/v1/market/insights")
+def api_market_insights() -> dict[str, Any]:
+    """Return deterministic review signals grounded in the latest forecast report."""
+    from src.timeseries.market_agent import build_market_watch
+
+    return build_market_watch(_load_market_intelligence_report())
+
+
 @app.get("/prediction-map")
 def serve_prediction_map() -> FileResponse:
     return FileResponse(str(APP_DIR / "prediction_map.html"))
