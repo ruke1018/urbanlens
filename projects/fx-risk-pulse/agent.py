@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+from dateutil.easter import easter
 from typing import Any
 
 import matplotlib
@@ -38,7 +39,7 @@ ORIGIN_STEP = 5
 
 
 def fetch_ecb_usd_krw(start_date: str = "2010-01-01") -> pd.Series:
-    end_date = pd.Timestamp.now().date().isoformat()
+    end_date = pd.Timestamp.now(tz="Europe/Brussels").date().isoformat()
     url = f"https://api.frankfurter.dev/v1/{start_date}..{end_date}?from=USD&to=KRW"
     response = requests.get(url, timeout=(10, 45), headers={"User-Agent": "FX-Risk-Pulse/1.0"})
     response.raise_for_status()
@@ -324,12 +325,18 @@ def risk_snapshot(data: pd.DataFrame) -> dict[str, Any]:
         regime = "LOW"
     else:
         regime = "NORMAL"
-    recent_returns = returns.tail(252)
-    one_day_var95 = float(-recent_returns.quantile(0.05) * 100)
-    one_day_var99 = float(-recent_returns.quantile(0.01) * 100)
-    five_day_returns = np.log(prices / prices.shift(5)).dropna().tail(252)
-    five_day_var95 = float(-five_day_returns.quantile(0.05) * 100)
-    latest_five_day = float(np.log(prices.iloc[-1] / prices.iloc[-6]) * 100)
+    # Relative change in KRW per USD: positive is adverse to USD payables,
+    # negative is adverse to USD receivables. Use simple returns for cash-flow units.
+    recent_returns = prices.pct_change().dropna().tail(252)
+    five_day_returns = prices.pct_change(5).dropna().tail(252)
+    directional_var = {}
+    for side, sign in (("importer_usd_payable", 1), ("exporter_usd_receivable", -1)):
+        directional_var[side] = {
+            "historical_1d_var95_pct": max(0.0, float((sign * recent_returns).quantile(0.95) * 100)),
+            "historical_1d_var99_pct": max(0.0, float((sign * recent_returns).quantile(0.99) * 100)),
+            "historical_5d_var95_pct": max(0.0, float((sign * five_day_returns).quantile(0.95) * 100)),
+        }
+    latest_five_day = float((prices.iloc[-1] / prices.iloc[-6] - 1) * 100)
     five_day_threshold = float(five_day_returns.abs().quantile(0.95) * 100)
     alerts = []
     if current_vol >= q90:
@@ -344,9 +351,8 @@ def risk_snapshot(data: pd.DataFrame) -> dict[str, Any]:
         "volatility_q67_pct": q67,
         "volatility_q90_pct": q90,
         "regime": regime,
-        "historical_1d_var95_pct": one_day_var95,
-        "historical_1d_var99_pct": one_day_var99,
-        "historical_5d_var95_pct": five_day_var95,
+        "directional_var": directional_var,
+        "var_return_basis": "simple USD/KRW percentage change; last 252 observed returns per horizon; zero floor",
         "latest_5d_change_pct": latest_five_day,
         "historical_5d_abs_move_q95_pct": five_day_threshold,
         "alerts": alerts,
@@ -371,16 +377,66 @@ def _wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, fl
     return center - margin, center + margin
 
 
+def is_target_fixing_day(day: pd.Timestamp) -> bool:
+    """Regular ECB/TARGET calendar; exceptional closures remain possible."""
+    day = pd.Timestamp(day)
+    if day.weekday() >= 5 or (day.month, day.day) in {(1, 1), (5, 1), (12, 25), (12, 26)}:
+        return False
+    sunday = pd.Timestamp(easter(day.year))
+    return day.date() not in {(sunday - pd.Timedelta(days=2)).date(),
+                              (sunday + pd.Timedelta(days=1)).date()}
+
+
+def utc_timestamp(as_of: pd.Timestamp | None = None) -> pd.Timestamp:
+    now = pd.Timestamp.now(tz="UTC") if as_of is None else pd.Timestamp(as_of)
+    return now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+
+
+def expected_latest_fixing(as_of: pd.Timestamp | None = None) -> pd.Timestamp:
+    """ECB usually publishes at 16:00 local time; withhold after that threshold if absent."""
+    local = utc_timestamp(as_of).tz_convert("Europe/Brussels")
+    candidate = local.tz_localize(None).normalize()
+    if local.hour < 16:
+        candidate -= pd.Timedelta(days=1)
+    while not is_target_fixing_day(candidate):
+        candidate -= pd.Timedelta(days=1)
+    return candidate
+
+
 def next_weekday_dates(last_observation: pd.Timestamp, as_of: pd.Timestamp | None = None, horizon: int = HORIZON) -> pd.DatetimeIndex:
-    today = (pd.Timestamp.now() if as_of is None else pd.Timestamp(as_of)).normalize()
-    anchor = max(pd.Timestamp(last_observation).normalize(), today)
-    candidates = pd.bdate_range(anchor + pd.offsets.BDay(1), periods=horizon + 10)
-    fixed_market_closures = {(1, 1), (12, 25)}
-    dates = [date for date in candidates if (date.month, date.day) not in fixed_market_closures]
-    return pd.DatetimeIndex(dates[:horizon])
+    # Keep as_of for compatibility, but never shift observation horizons to the run date.
+    day = pd.Timestamp(last_observation).normalize()
+    dates = []
+    while len(dates) < horizon:
+        day += pd.Timedelta(days=1)
+        if is_target_fixing_day(day):
+            dates.append(day)
+    return pd.DatetimeIndex(dates)
 
 
-def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
+def forecast_freshness(last_observation: pd.Timestamp, as_of: pd.Timestamp | None = None) -> dict[str, Any]:
+    observed = pd.Timestamp(last_observation).normalize()
+    now = utc_timestamp(as_of)
+    local_day = now.tz_convert("Europe/Brussels").tz_localize(None).normalize()
+    expected = expected_latest_fixing(now)
+    if observed > local_day:
+        raise ValueError("FX source observation is dated after the report generation day")
+    return {
+        "expected_latest_fixing": str(expected.date()),
+        "calendar_age_days": int((local_day - observed).days),
+        "freshness": "PASS" if observed >= expected else "STALE_WARNING",
+    }
+
+
+def calibrated_price_interval(prediction: float, error_pct: float) -> tuple[float, float]:
+    # The calibrated score is abs(prediction - actual) / actual, NOT / prediction.
+    q = error_pct / 100
+    if not 0 <= q < 1 or not math.isfinite(prediction) or prediction <= 0:
+        raise ValueError("Invalid point forecast or relative-error calibration")
+    return prediction / (1 + q), prediction / (1 - q)
+
+
+def create_outputs(data: pd.DataFrame, output_dir: Path, as_of: pd.Timestamp | None = None) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     prices = data["USD_KRW"].dropna()
     backtest = walk_forward_backtest(prices)
@@ -389,24 +445,29 @@ def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
     risk = risk_snapshot(data)
     forecast_values = forecast_model(selection["selected_model"], prices, HORIZON)
     q_values = intervals["relative_error_quantile_pct_by_horizon"]
-    future_dates = next_weekday_dates(prices.index[-1], horizon=HORIZON)
+    generated_at = utc_timestamp(as_of)
+    latest_date = prices.index[-1]
+    freshness_data = forecast_freshness(latest_date, generated_at)
+    future_dates = next_weekday_dates(latest_date, horizon=HORIZON)
     forecast_rows = []
-    for i, (date, value, q) in enumerate(zip(future_dates, forecast_values, q_values), start=1):
-        forecast_rows.append({
-            "horizon_observation": i,
-            "date_weekday_estimate": str(date.date()),
-            "forecast_usd_krw": float(value),
-            "lower_80_pct_interval": float(value * (1 - q / 100)),
-            "upper_80_pct_interval": float(value * (1 + q / 100)),
-            "calibrated_relative_error_pct": float(q),
-        })
-    forecast = pd.DataFrame(forecast_rows)
+    if freshness_data["freshness"] == "PASS":
+        for i, (date, value, q) in enumerate(zip(future_dates, forecast_values, q_values), start=1):
+            lower, upper = calibrated_price_interval(float(value), float(q))
+            forecast_rows.append({
+                "horizon_observation": i,
+                "date_weekday_estimate": str(date.date()),
+                "forecast_usd_krw": float(value),
+                "lower_80_pct_interval": lower,
+                "upper_80_pct_interval": upper,
+                "calibrated_relative_error_pct": float(q),
+            })
+    forecast = pd.DataFrame(forecast_rows, columns=[
+        "horizon_observation", "date_weekday_estimate", "forecast_usd_krw",
+        "lower_80_pct_interval", "upper_80_pct_interval", "calibrated_relative_error_pct",
+    ])
     forecast.to_csv(output_dir / "forecast_5_observations.csv", index=False)
     data.to_csv(output_dir / "fred_market_data.csv", index_label="date")
 
-    latest_date = prices.index[-1]
-    age_days = int((pd.Timestamp.now(tz=None).normalize() - latest_date.normalize()).days)
-    freshness = "PASS" if age_days <= 7 else "STALE_WARNING"
     comparison = selection["holdout_comparison"]
     holdout_selected = selection["holdout_metrics"].get(selection["selected_model"], {})
     holdout_baseline = selection["holdout_metrics"].get("random_walk", {})
@@ -416,8 +477,10 @@ def create_outputs(data: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
         "series": FRED,
         "source_warnings": data.attrs.get("source_warnings", []),
         "last_observation": str(latest_date.date()),
-        "calendar_age_days": age_days,
-        "freshness": freshness,
+        "generated_at_utc": generated_at.isoformat(),
+        "forecast_origin": str(latest_date.date()),
+        **freshness_data,
+        "forecast_status": "PUBLISHED" if forecast_rows else "WITHHELD_STALE_SOURCE",
         "observations": int(len(prices)),
         "backtest": {
             "selected_model": selection["selected_model"],
@@ -447,15 +510,19 @@ def _plot_dashboard(prices: pd.Series, risk: dict[str, Any], forecast: pd.DataFr
     fig, axes = plt.subplots(2, 1, figsize=(12, 8), constrained_layout=True)
     history = prices.tail(504)
     axes[0].plot(history.index, history.values, label="USD/KRW historical")
-    dates = pd.to_datetime(forecast["date_weekday_estimate"])
-    axes[0].plot(dates, forecast["forecast_usd_krw"], marker="o", label="5-observation forecast")
-    axes[0].fill_between(
-        dates,
-        forecast["lower_80_pct_interval"].to_numpy(),
-        forecast["upper_80_pct_interval"].to_numpy(),
-        alpha=0.18,
-        label="Calibrated 80% interval",
-    )
+    if not forecast.empty:
+        dates = pd.to_datetime(forecast["date_weekday_estimate"])
+        axes[0].plot(dates, forecast["forecast_usd_krw"], marker="o", label="5-observation forecast")
+        axes[0].fill_between(
+            dates,
+            forecast["lower_80_pct_interval"].to_numpy(dtype=float),
+            forecast["upper_80_pct_interval"].to_numpy(dtype=float),
+            alpha=0.18,
+            label="Calibrated 80% interval",
+        )
+    else:
+        axes[0].text(0.02, 0.95, "Forecast withheld: stale ECB fixing", transform=axes[0].transAxes,
+                     va="top", color="darkred")
     axes[0].set_title("USD/KRW: historical observations and short-horizon forecast")
     axes[0].set_ylabel("KRW per USD")
     axes[0].legend()
@@ -477,9 +544,11 @@ def render_report(r: dict[str, Any]) -> str:
     lines = [
         "# FX Risk Pulse — Automated Market Risk Report",
         "",
-        f"- Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M UTC')}",
+        f"- Generated (UTC): {r['generated_at_utc']}",
         f"- FX source: ECB reference rates via Frankfurter API (USD/KRW); optional FRED context: {', '.join(r['series'].values())}",
         f"- Latest FX observation: {r['last_observation']} ({r['calendar_age_days']} calendar days old; {r['freshness']})",
+        f"- Expected latest ECB fixing (regular release calendar): {r['expected_latest_fixing']}",
+        f"- Forecast origin: {r['forecast_origin']}; status: **{r['forecast_status']}**",
         f"- Usable FX observations: {r['observations']:,}",
         "",
         "## Executive decision summary",
@@ -500,9 +569,12 @@ def render_report(r: dict[str, Any]) -> str:
             f"| {row['horizon_observation']} | {row['date_weekday_estimate']} | "
             f"{row['forecast_usd_krw']:,.2f} | {row['lower_80_pct_interval']:,.2f}–{row['upper_80_pct_interval']:,.2f} |"
         )
+    if not r["forecast"]:
+        lines.append("| — | — | WITHHELD: expected ECB fixing missing | — |")
     lines += [
         "",
-        "Dates are weekday estimates that skip fixed New Year's Day and Christmas closures; movable Korean, U.S. and ECB holidays are not fully modeled. Forecasts are conditional estimates, not guaranteed outcomes.",
+        "Horizon 1 is the next regular ECB/TARGET fixing after the actual forecast origin, not after the report date. Dates omit weekends, New Year's Day, Good Friday, Easter Monday, May 1, December 25 and 26. Exceptional closures remain possible. If the expected fixing is missing, dated forecasts are withheld; all displayed risk values are historical as of the last observation.",
+        "Intervals invert the calibrated absolute percentage error (denominator = actual): point/(1+q) to point/(1-q). Forecasts are conditional estimates, not guaranteed outcomes.",
         "",
         "## Out-of-sample model evaluation",
         "",
@@ -549,9 +621,17 @@ def render_report(r: dict[str, Any]) -> str:
         "",
         "## FX risk dashboard",
         "",
-        f"- Historical 1-observation 95% VaR: **{risk['historical_1d_var95_pct']:.3f}%**.",
-        f"- Historical 1-observation 99% VaR: **{risk['historical_1d_var99_pct']:.3f}%**.",
-        f"- Historical 5-observation 95% VaR: **{risk['historical_5d_var95_pct']:.3f}%**.",
+        "| Exposure direction | 1-observation 95% VaR | 1-observation 99% VaR | 5-observation 95% VaR |",
+        "|---|---:|---:|---:|",
+        *[
+            f"| {label} | {risk['directional_var'][side]['historical_1d_var95_pct']:.3f}% | "
+            f"{risk['directional_var'][side]['historical_1d_var99_pct']:.3f}% | "
+            f"{risk['directional_var'][side]['historical_5d_var95_pct']:.3f}% |"
+            for side, label in (("importer_usd_payable", "Importer: USD/KRW rises (USD payable)"),
+                                ("exporter_usd_receivable", "Exporter: USD/KRW falls (USD receivable)"))
+        ],
+        "",
+        "Historical quantiles of adverse simple USD/KRW returns over the latest 252 observations per horizon, floored at zero. These are FX-rate loss percentages, not company-specific P&L or maximum-loss guarantees.",
         f"- Latest 5-observation FX change: **{risk['latest_5d_change_pct']:+.3f}%**.",
         f"- Latest VIX: **{risk['vix'] if risk['vix'] is not None else 'N/A'}**; U.S. 10Y yield: **{risk['us_10y_yield_pct'] if risk['us_10y_yield_pct'] is not None else 'N/A'}%**.",
         "",
@@ -568,7 +648,7 @@ def render_report(r: dict[str, Any]) -> str:
         "",
         "- FX source: ECB reference exchange rates (USD/KRW) delivered by Frankfurter; VIXCLS, DGS10 and DTWEXBGS are optional FRED context series.",
         "- ECB reference rates are published on business days and are not executable intraday quotes. Optional FRED context can be unavailable without blocking the core FX analysis.",
-        "- Forecast dates skip fixed New Year's Day and Christmas closures, but do not fully model movable Korean, U.S. or ECB holidays.",
+        "- Forecast dates use the regular ECB/TARGET calendar, not Korean or U.S. exchange trading sessions. Exceptional ECB closures or source outages can invalidate estimates; the freshness gate withholds stale forecasts.",
         "- VaR is historical and backward-looking; it is not a maximum-loss guarantee.",
         "- USD/KRW is a single market series. This is a pilot risk-monitoring tool, not a complete corporate treasury system.",
         "- A model that beats the benchmark historically is not guaranteed to beat it in the future.",
