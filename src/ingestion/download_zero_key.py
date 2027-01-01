@@ -58,8 +58,32 @@ def ensure_dirs() -> None:
     (RAW_DIR / "flood_shp").mkdir(parents=True, exist_ok=True)
 
 
+def _post_complete(url: str, *, body_attempts: int = 3, **kwargs) -> requests.Response:
+    """Retry interrupted response bodies, which adapter-level retries do not cover.
+
+    The Seoul data endpoints are read-only downloads even though they use POST.
+    A response may fail after its headers were received. Never return a partial body.
+    """
+    if body_attempts < 1:
+        raise ValueError("body_attempts must be positive")
+    for attempt in range(body_attempts):
+        try:
+            response = SESSION.post(url, **kwargs)
+            response.raise_for_status()
+            # Explicitly consume the whole body before treating the request as successful.
+            _ = response.content
+            return response
+        except (requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError):
+            if attempt + 1 == body_attempts:
+                raise
+            delay = 2 ** attempt
+            print(f"[Download] Interrupted response body; retrying in {delay}s "
+                  f"({attempt + 2}/{body_attempts})...")
+            time.sleep(delay)
+
+
 def _fetch_seoul_sheet_bytes(oa_id: str, extra: dict[str, str] | None = None, timeout: int = 90) -> bytes:
-    rs = SESSION.post(
+    rs = _post_complete(
         SEOUL_SHEET_VIEW,
         data={"infId": oa_id, "infSeq": "1", "srvType": "S"},
         headers=HTTP_HEADERS,
@@ -70,7 +94,7 @@ def _fetch_seoul_sheet_bytes(oa_id: str, extra: dict[str, str] | None = None, ti
     params = dict(re.findall(r'name="([^"]+)"[^>]*value="([^"]*)"', m_form.group(0))) if m_form else {}
     if extra:
         params.update(extra)
-    resp = SESSION.post(SEOUL_SHEET_CSV, data=params, headers=HTTP_HEADERS, timeout=timeout)
+    resp = _post_complete(SEOUL_SHEET_CSV, data=params, headers=HTTP_HEADERS, timeout=timeout)
     resp.raise_for_status()
     if resp.content[:15].lstrip().startswith(b"<"):
         raise RuntimeError(f"Unexpected HTML response when downloading sheet {oa_id}")
@@ -128,7 +152,7 @@ def _discover_seoul_file_seqs(oa_id: str) -> tuple[str, list[tuple[str, str]]]:
 def _download_seoul_file(oa_id: str, inf_seq: str, seq: str, out_path: Path, timeout: int = 120) -> Path:
     if out_path.exists() and out_path.stat().st_size > 100:
         return out_path
-    r = SESSION.post(
+    r = _post_complete(
         SEOUL_FILE_DL,
         data={"infId": oa_id, "infSeq": inf_seq, "seq": seq},
         timeout=timeout,
